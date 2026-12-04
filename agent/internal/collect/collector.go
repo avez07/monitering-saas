@@ -233,7 +233,11 @@ func (c *Collector) sampleDisk(s *Sample, report Reporter) {
 		if len(s.Mounts) >= MaxMounts {
 			break
 		}
-		u, err := c.statfs(e.Path)
+		local := e.Local
+		if local == "" {
+			local = e.Path
+		}
+		u, err := c.statfs(local)
 		if err != nil {
 			if errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) {
 				denied = append(denied, e.Path)
@@ -469,20 +473,25 @@ func (c *Collector) Host() HostInfo {
 }
 
 // hostMounts keeps the mounts under hostRoot and strips the prefix, so /host/data is reported as
-// /data and /host itself as /. With no hostRoot (or none of the mounts under it) the list is
-// returned as it is.
+// /data and /host itself as /. The full path is kept in Local, because that is where the disk can be
+// measured. The skip rules are applied again to the host's own path. With no hostRoot (or none of
+// the mounts under it) the list is returned as it is.
 func hostMounts(entries []mountEntry, hostRoot string) []mountEntry {
 	if hostRoot == "" {
 		return entries
 	}
 	var out []mountEntry
 	for _, e := range entries {
+		e.Local = e.Path
 		switch {
 		case e.Path == hostRoot:
 			e.Path = "/"
 		case strings.HasPrefix(e.Path, hostRoot+"/"):
 			e.Path = e.Path[len(hostRoot):]
 		default:
+			continue
+		}
+		if skipMountPath(e.Path) {
 			continue
 		}
 		out = append(out, e)

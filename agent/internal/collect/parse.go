@@ -371,6 +371,9 @@ type mountEntry struct {
 	Device string // "major:minor"
 	Path   string
 	FSType string
+	// Local is where this process can reach the mount when that differs from Path (in a container,
+	// the path under HOST_ROOT). Empty means Path itself.
+	Local string
 }
 
 // parseMountinfo returns the real, local filesystems: pseudo and network filesystems are
@@ -472,6 +475,10 @@ func skipMountPath(path string) bool {
 	switch path {
 	case "/etc/resolv.conf", "/etc/hostname", "/etc/hosts":
 		return true // single files that container runtimes bind-mount from the host
+	}
+	// Container layers, also when Docker's data directory was moved away from /var/lib/docker.
+	if strings.Contains(path, "/overlay2/") && strings.HasSuffix(path, "/merged") {
+		return true
 	}
 	for _, p := range skippedMountPrefixes {
 		if path == p || strings.HasPrefix(path, p+"/") {
