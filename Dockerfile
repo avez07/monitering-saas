@@ -47,6 +47,7 @@ FROM caddy:2-alpine AS web
 COPY deploy/Caddyfile deploy/Caddyfile.traefik deploy/sites.caddy /etc/caddy/
 COPY --from=frontend-build /app/frontend/dist /srv/app
 COPY --from=site-build /app/site/dist /srv/docs
+COPY agent/scripts/install.sh /srv/get/install.sh
 EXPOSE 80 443
 
 # ---- API / worker runtime ---------------------------------------------------------------------------

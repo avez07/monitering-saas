@@ -118,6 +118,21 @@
 	}
 }
 
+# Agent installer: "curl -fsSL https://get.yuktiops.com | sudo bash". GET_DOMAIN=get.yuktiops.com. Every path
+# returns the install script and nothing else.
+{$GET_DOMAIN} {
+	import security_headers
+	root * /srv/get
+	rewrite * /install.sh
+	header Content-Type "text/x-shellscript; charset=utf-8"
+	header Cache-Control "no-cache"
+	file_server
+	log {
+		output stdout
+		format json
+	}
+}
+
 # Documentation and marketing site (Astro build). DOCS_DOMAIN=doc.yuktiops.com. Static only, no API access.
 {$DOCS_DOMAIN} {
 	import security_headers

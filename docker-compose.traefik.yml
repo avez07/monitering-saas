@@ -16,7 +16,7 @@ services:
       traefik.enable: 'true'
       traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
       traefik.tcp.routers.yuktiops.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
-      traefik.tcp.routers.yuktiops.rule: HostSNI(`${APP_DOMAIN}`) || HostSNI(`${API_DOMAIN}`) || HostSNI(`${DOCS_DOMAIN}`) || HostSNI(`${OTLP_DOMAIN:-otlp.invalid}`)
+      traefik.tcp.routers.yuktiops.rule: HostSNI(`${APP_DOMAIN}`) || HostSNI(`${API_DOMAIN}`) || HostSNI(`${DOCS_DOMAIN}`) || HostSNI(`${OTLP_DOMAIN:-otlp.invalid}`) || HostSNI(`${GET_DOMAIN:-get.invalid}`)
       traefik.tcp.routers.yuktiops.tls.passthrough: 'true'
       traefik.tcp.routers.yuktiops.service: yuktiops
       traefik.tcp.services.yuktiops.loadbalancer.server.port: '443'
