@@ -8,6 +8,8 @@ x-app-env: &app-env
   PORT: '4000'
   APP_URL: https://${APP_DOMAIN}
   API_PUBLIC_URL: https://${API_DOMAIN}
+  # Where agent releases are published. Empty: the API serves its own backend/downloads folder.
+  AGENT_DOWNLOADS_BASE_URL: ${AGENT_DOWNLOADS_BASE_URL:-}
   TRUST_PROXY: ${TRUST_PROXY:-172.29.0.0/24}
   # The app talks to PgBouncer (transaction pooling). pgbouncer=true turns off prepared statements.
   DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@pgbouncer:6432/${POSTGRES_DB}?schema=public&pgbouncer=true&connection_limit=${DB_POOL_SIZE:-10}&pool_timeout=20
@@ -77,6 +79,7 @@ services:
       OTLP_DOMAIN: ${OTLP_DOMAIN:-otlp.invalid}
       DOCS_DOMAIN: ${DOCS_DOMAIN:-docs.invalid}
       GET_DOMAIN: ${GET_DOMAIN:-get.invalid}
+      DOWNLOADS_DOMAIN: ${DOWNLOADS_DOMAIN:-downloads.invalid}
       PROXY_ALLOW: ${PROXY_ALLOW:-172.29.0.0/24}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
     ports:
@@ -86,6 +89,7 @@ services:
     volumes:
       - caddy-data:/data
       - caddy-config:/config
+      - ${DOWNLOADS_DIR:-./backend/downloads}:/srv/agent-downloads:ro
     networks: [edge]
     depends_on:
       api: { condition: service_healthy }

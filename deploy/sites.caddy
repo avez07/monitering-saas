@@ -133,6 +133,29 @@
 	}
 }
 
+# Agent release files: https://downloads.yuktiops.com/agent/latest.json and /agent/v<version>/<file>.
+# DOWNLOADS_DOMAIN=downloads.yuktiops.com. Static files from DOWNLOADS_DIR on the host; no directory listing.
+{$DOWNLOADS_DOMAIN} {
+	import security_headers
+	handle_path /agent/* {
+		root * /srv/agent-downloads
+		@versioned path /v*
+		header @versioned Cache-Control "public, max-age=31536000, immutable"
+		@mutable not path /v*
+		header @mutable Cache-Control "no-cache"
+		file_server {
+			hide .*
+		}
+	}
+	handle {
+		respond 404
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
 # Documentation and marketing site (Astro build). DOCS_DOMAIN=doc.yuktiops.com. Static only, no API access.
 {$DOCS_DOMAIN} {
 	import security_headers
