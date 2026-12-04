@@ -24,6 +24,7 @@ const (
 	EnvAPIURL    = "YUKTIOPS_API_URL"
 	EnvAPIKey    = "YUKTIOPS_API_KEY"
 	EnvName      = "YUKTIOPS_NAME"
+	EnvSetupID   = "YUKTIOPS_SETUP_ID"
 	// EnvHostRoot is where the host's root filesystem is mounted inside a container (for example
 	// /host). Empty means the agent runs directly on the machine it reports.
 	EnvHostRoot = "HOST_ROOT"

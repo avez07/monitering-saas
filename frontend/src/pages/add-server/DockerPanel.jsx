@@ -55,10 +55,10 @@ export function DockerPlatformPicker({ platform, onPlatform, shell, onShell }) {
   );
 }
 
-export default function DockerPanel({ release, keyValue, apiUrl, docker }) {
+export default function DockerPanel({ release, keyValue, setupId, apiUrl, docker }) {
   const [platform, setPlatform] = useState('linux');
   const [shell, setShell] = useState('powershell');
-  const common = { release, key: keyValue, apiUrl, docker };
+  const common = { release, key: keyValue, setupId, apiUrl, docker };
   const command = dockerRun({ ...common, platform, shell });
   return (
     <div className="space-y-5">
@@ -69,8 +69,8 @@ export default function DockerPanel({ release, keyValue, apiUrl, docker }) {
         onShell={setShell}
       />
       <p className="text-sm text-muted-foreground">
-        It registers itself the first time it starts and does not keep your API key. It uses your
-        default setup profile.
+        It registers itself the first time it starts and does not keep your API key. It uses the
+        settings you chose in this wizard.
       </p>
       <GuideSteps
         title="Install the YuktiOps agent with Docker"

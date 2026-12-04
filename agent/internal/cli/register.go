@@ -21,7 +21,7 @@ func isNotRegistered(err error) bool { return errors.Is(err, config.ErrNotRegist
 func cmdRegister(args []string, stdout, stderr io.Writer, build Build) int {
 	fs, common := newFlagSet("register", stderr)
 	key := fs.String("key", "", "")
-	setup := fs.String("setup", "", "")
+	setup := fs.String("setup", os.Getenv(config.EnvSetupID), "")
 	api := fs.String("api", "", "")
 	name := fs.String("name", os.Getenv(config.EnvName), "")
 	proxy := fs.String("proxy", "", "")

@@ -169,8 +169,30 @@ export async function connectionReport(store, agent, resource, now = Date.now())
   };
 }
 
+/**
+ * Servers that registered (or re-registered: the same machine keeps its row) after `after`, oldest
+ * first. With a setup id, only those installed with that wizard's command.
+ */
+async function registeredServers(store, orgId, after, setupId) {
+  const events = await store.client.agentEvent.findMany({
+    where: {
+      orgId,
+      agentId: { not: null },
+      source: 'install',
+      code: 'registered',
+      createdAt: { gt: after },
+      ...(setupId ? { details: { path: ['setupId'], equals: setupId } } : {}),
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: 200,
+    select: { agentId: true, agent: { select: { name: true } } },
+  });
+  const byId = new Map(events.map((e) => [e.agentId, { id: e.agentId, name: e.agent.name }]));
+  return [...byId.values()];
+}
+
 /** What the Add-server wizard can show before any server exists (events not yet attached to one). */
-export async function pendingReport(store, orgId, since, now = Date.now()) {
+export async function pendingReport(store, orgId, since, { setupId, now = Date.now() } = {}) {
   const horizon = new Date(now - 2 * 3600000);
   const events = (
     await store.client.agentEvent.findMany({
@@ -179,11 +201,13 @@ export async function pendingReport(store, orgId, since, now = Date.now()) {
       take: 50,
     })
   ).sort(newestFirst);
-  const registered = await store.client.agent.findFirst({
-    where: { orgId, createdAt: { gt: since && since > horizon ? since : horizon } },
-    orderBy: { createdAt: 'desc' },
-    select: { id: true },
-  });
+  const servers = await registeredServers(
+    store,
+    orgId,
+    since && since > horizon ? since : horizon,
+    setupId,
+  );
+  const registered = servers.length > 0;
   const started = events.some((e) => INSTALL_STARTED.has(e.code));
   const failed = events.some((e) => e.code === 'failed');
   const first = events.length ? events[events.length - 1].createdAt.getTime() : since?.getTime();
@@ -213,7 +237,8 @@ export async function pendingReport(store, orgId, since, now = Date.now()) {
   return {
     steps,
     events: events.map(enrich),
-    serverId: registered?.id ?? null,
+    serverId: servers[0]?.id ?? null,
+    servers,
     diagnosis: silent ? NO_DATA_DIAGNOSIS : null,
   };
 }

@@ -176,7 +176,13 @@ export default function StepInstall({
         </TabsContent>
 
         <TabsContent value="docker" className="pt-2">
-          <DockerPanel release={release} keyValue={keyValue} apiUrl={apiUrl} docker={docker} />
+          <DockerPanel
+            release={release}
+            keyValue={keyValue}
+            setupId={setupId}
+            apiUrl={apiUrl}
+            docker={docker}
+          />
         </TabsContent>
       </Tabs>
 

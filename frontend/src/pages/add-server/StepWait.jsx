@@ -43,6 +43,7 @@ function Problem({ event }) {
 
 export default function StepWait({
   startedAt,
+  setupId,
   doctorCommand = 'sudo yuktiops-agent doctor',
   onServer,
   done,
@@ -54,8 +55,8 @@ export default function StepWait({
   }, []);
 
   const pending = useQuery({
-    queryKey: [session.org, 'add-server', 'pending', startedAt],
-    queryFn: () => getPending(startedAt),
+    queryKey: [session.org, 'add-server', 'pending', startedAt, setupId],
+    queryFn: () => getPending(startedAt, setupId),
     refetchInterval: 3000,
     retry: true,
   });
@@ -87,6 +88,25 @@ export default function StepWait({
       ? info.events.filter((e) => e.severity !== 'info')
       : [];
   const diagnosis = info?.diagnosis;
+  // The same command can be run on several servers; list them all.
+  const servers = pending.data?.servers || [];
+  const others =
+    servers.length > 1 ? (
+      <Alert>
+        <AlertTitle>{servers.length} servers registered with this command</AlertTitle>
+        <AlertDescription>
+          <ul className="list-disc space-y-1 pl-5">
+            {servers.map((s) => (
+              <li key={s.id}>
+                <Link className="underline" to={`/servers/${s.id}`}>
+                  {s.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </AlertDescription>
+      </Alert>
+    ) : null;
 
   if (connected && done) return <div role="status">{done(connection.data, serverId)}</div>;
   if (connected)
@@ -100,6 +120,7 @@ export default function StepWait({
             for the first charts to fill in.
           </AlertDescription>
         </Alert>
+        {others}
         <div className="flex flex-wrap gap-2">
           <Button asChild size="lg">
             <Link to={`/servers/${serverId}`}>Open your server</Link>
@@ -138,6 +159,8 @@ export default function StepWait({
             </li>
           ))}
       </ol>
+
+      {others}
 
       {[...problems, ...events].map((e) => (
         <Problem key={e.id || e.code} event={e} />

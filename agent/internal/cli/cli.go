@@ -72,7 +72,7 @@ Commands:
 
 Register options:
   --key=KEY      Your account API key (or set YUKTIOPS_API_KEY)
-  --setup=st_..  A setup profile created in the dashboard
+  --setup=st_..  A setup profile created in the dashboard (or set YUKTIOPS_SETUP_ID)
   --api=URL      API address (default https://api.yuktiops.com)
   --name=NAME    Name shown in the dashboard (default: this server's host name)
 

@@ -287,6 +287,13 @@ func TestRegisterWritesCredentialButNotTheAPIKey(t *testing.T) {
 	if gotBody["fingerprint"] != first {
 		t.Error("the fingerprint must be stable between registrations")
 	}
+	// In a container the setup profile comes from the environment.
+	setupID := "st_" + strings.Repeat("c", 24)
+	t.Setenv(config.EnvSetupID, setupID)
+	Main([]string{"register", "--key=" + key, "--api=" + srv.URL, "--config-dir=" + cfgDir, "--state-dir=" + stateDir}, &out, &errOut, Build{Version: "1.2.3"})
+	if gotBody["setupId"] != setupID {
+		t.Errorf("setupId = %v", gotBody["setupId"])
+	}
 	// A bad key is rejected before any request.
 	if code := Main([]string{"register", "--key=nope", "--config-dir=" + cfgDir}, &out, &errOut, Build{}); code != 2 {
 		t.Errorf("bad key accepted: %d", code)

@@ -77,3 +77,10 @@ test('guide: package steps end with a status check and agent.yaml is commented',
   assert.match(packageSteps({ kind: 'deb', file }).map((s) => s.commands).join('\n'), /dpkg -i/);
   assert.match(agentYaml({ apiUrl: 'https://a' }), /^# YuktiOps/);
 });
+
+test('the setup id is passed to the container only when there is one', () => {
+  const setupId = `st_${'a'.repeat(24)}`;
+  assert.match(dockerRun({ ...base, setupId }), new RegExp(`-e YUKTIOPS_SETUP_ID=${setupId}`));
+  assert.match(dockerCompose({ ...base, setupId }), new RegExp(`YUKTIOPS_SETUP_ID: ${setupId}`));
+  assert.ok(!dockerRun(base).includes('YUKTIOPS_SETUP_ID'));
+});

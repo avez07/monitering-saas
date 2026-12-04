@@ -217,6 +217,8 @@ export function v1Routes(store, limits) {
       source: 'install',
       code: 'registered',
       message: reconnected ? 'Server reconnected with a new credential.' : 'Server registered.',
+      // Lets the wizard that created this setup profile find the servers installed with its command.
+      details: input.setupId ? { setupId: input.setupId } : {},
     });
     res.status(reconnected ? 200 : 201).json({
       agentId: agent.id,

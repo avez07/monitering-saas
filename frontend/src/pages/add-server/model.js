@@ -164,6 +164,7 @@ export function dockerRun({
   release,
   key,
   apiUrl,
+  setupId,
   docker,
   platform = 'linux',
   shell = 'powershell',
@@ -175,6 +176,7 @@ export function dockerRun({
     '--pid host --network host',
     '-v /:/host:ro -e HOST_ROOT=/host',
     `-e YUKTIOPS_API_KEY=${key || 'YOUR_API_KEY'}`,
+    ...(setupId ? [`-e YUKTIOPS_SETUP_ID=${setupId}`] : []),
     ...(isLocalApi(apiUrl) ? [`-e YUKTIOPS_API_URL=${apiUrl}`] : []),
     '-v yuktiops-agent:/var/lib/yuktiops',
     ...(docker
@@ -193,7 +195,7 @@ export function dockerRun({
 }
 
 /** The same mounts as docker run, as a compose file. Compose is not shell-specific. */
-export function dockerCompose({ release, key, apiUrl, docker }) {
+export function dockerCompose({ release, key, apiUrl, setupId, docker }) {
   return [
     'services:',
     '  yuktiops-agent:',
@@ -211,6 +213,7 @@ export function dockerCompose({ release, key, apiUrl, docker }) {
       : []),
     '    environment:',
     `      YUKTIOPS_API_KEY: ${key || 'YOUR_API_KEY'}`,
+    ...(setupId ? [`      YUKTIOPS_SETUP_ID: ${setupId}`] : []),
     '      HOST_ROOT: /host',
     ...(isLocalApi(apiUrl) ? [`      YUKTIOPS_API_URL: ${apiUrl}`] : []),
     '    volumes:',

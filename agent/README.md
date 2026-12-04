@@ -235,7 +235,7 @@ setup_id: "st_0123456789abcdef01234567"
 
 What is collected and how often (`sendIntervalSeconds`, `sampleIntervalSeconds`, and which built-in collectors are on) is managed from the dashboard. The agent pulls it when the version announced in a response changes.
 
-Environment variables (for development and containers): `HOST_ROOT` (see below), `YUKTIOPS_CONFIG_DIR`, `YUKTIOPS_STATE_DIR`, `YUKTIOPS_API_URL`, `YUKTIOPS_ALLOW_INSECURE` (development only: allow plain `http://` to any host), `YUKTIOPS_API_KEY` (used by `register`, and by `run` to register itself on first start in a container), `YUKTIOPS_NAME`, `YUKTIOPS_CRED_<REF>_*` (database credentials, above).
+Environment variables (for development and containers): `HOST_ROOT` (see below), `YUKTIOPS_CONFIG_DIR`, `YUKTIOPS_STATE_DIR`, `YUKTIOPS_API_URL`, `YUKTIOPS_ALLOW_INSECURE` (development only: allow plain `http://` to any host), `YUKTIOPS_API_KEY` (used by `register`, and by `run` to register itself on first start in a container), `YUKTIOPS_NAME`, `YUKTIOPS_SETUP_ID` (the setup profile used when registering), `YUKTIOPS_CRED_<REF>_*` (database credentials, above).
 
 ## Security model
 

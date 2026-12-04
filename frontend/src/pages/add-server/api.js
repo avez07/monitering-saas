@@ -22,5 +22,6 @@ export const saveProfile = ({ id, name, settings }) =>
 export const getReleases = () => api('/agent/releases').catch(() => null);
 
 /** Install progress before any server exists, and after one registered. */
-export const getPending = (since) => api('/connection/pending', { params: { since } });
+export const getPending = (since, setupId) =>
+  api('/connection/pending', { params: { since, setupId } });
 export const getConnection = (id) => api(`/servers/${id}/connection`);

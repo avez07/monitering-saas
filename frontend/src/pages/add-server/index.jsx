@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react';
 import { PageHeader } from '@/components/app';
 import { Button } from '@/components/ui/button';
@@ -160,7 +161,7 @@ export default function AddServer() {
               isAdmin={isAdmin}
             />
           )}
-          {step === 4 && <StepWait startedAt={openedAt} />}
+          {step === 4 && <StepWait startedAt={openedAt} setupId={setup.id} />}
 
           {step < 4 && (
             <div className="flex flex-col-reverse gap-2 border-t pt-6 sm:flex-row sm:justify-between">
@@ -185,10 +186,16 @@ export default function AddServer() {
             </div>
           )}
           {step === 4 && (
-            <div className="border-t pt-6">
+            <div className="flex flex-col-reverse gap-2 border-t pt-6 sm:flex-row sm:justify-between">
               <Button variant="outline" onClick={() => setStep(3)}>
                 <ArrowLeft className="size-4" aria-hidden="true" />
                 Back to the install commands
+              </Button>
+              <Button asChild>
+                <Link to="/servers">
+                  <Check className="size-4" aria-hidden="true" />
+                  Done
+                </Link>
               </Button>
             </div>
           )}

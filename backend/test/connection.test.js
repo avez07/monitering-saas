@@ -278,6 +278,38 @@ test('an install that never registers is reported as silent after a few minutes'
   assert.match(after.events.find((e) => e.code === 'failed').fix.commands[0], /doctor/);
 });
 
+test('the wizard finds servers by its setup id, including one that had registered before', async () => {
+  const owner = await register(app, 'Wizard');
+  const key = await createKey(owner);
+  const make = async (id) =>
+    store.create('agentConfig', {
+      id,
+      orgId: (await store.client.apiKey.findFirst({ orderBy: { createdAt: 'desc' } })).orgId,
+      name: id,
+      settings: {},
+    });
+  const mine = `st_${'a'.repeat(24)}`;
+  const other = `st_${'b'.repeat(24)}`;
+  await make(mine);
+  await make(other);
+  const old = await registerAgent(app, key, 1);
+  await ago(old.body.agentId, 60 * 60000);
+  const since = new Date(Date.now() - 60000).toISOString();
+  const pending = async (setupId) =>
+    (await owner.client.get(`/api/connection/pending?since=${since}&setupId=${setupId}`)).body;
+  assert.equal((await pending(mine)).serverId, null);
+
+  const again = await registerAgent(app, key, 1, { setupId: mine });
+  assert.equal(again.status, 200, again.text);
+  await registerAgent(app, key, 2, { setupId: mine });
+
+  const found = await pending(mine);
+  assert.equal(found.serverId, old.body.agentId);
+  assert.equal(found.servers.length, 2);
+  // Another wizard (another PC) does not see them.
+  assert.equal((await pending(other)).serverId, null);
+});
+
 test('connection data is private to the organization', async () => {
   const a = await register(app, 'Mine');
   const b = await register(app, 'Theirs');
