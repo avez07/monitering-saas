@@ -81,8 +81,9 @@ export default function AddServer() {
     staleTime: 5 * 60 * 1000,
   });
 
-  // "Specific programs" in step 2 is the processes collector in step 3.
-  const effective = { ...settings, collectors: { ...settings.collectors, processes } };
+  // "Specific programs" in step 2 is the processes collector in step 3. "Docker containers" must be saved
+  // too: the install command only gives access, the profile is what switches collection on.
+  const effective = { ...settings, collectors: { ...settings.collectors, processes, docker } };
   const save = useMutation({ mutationFn: saveProfile });
 
   async function next() {
