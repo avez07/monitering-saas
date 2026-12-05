@@ -6,6 +6,8 @@ export const cancelSubscription = () => api('/billing/cancel', { method: 'POST' 
 export const saveBillingProfile = (profile) =>
   api('/billing/profile', { method: 'PUT', body: profile });
 export const openPortal = () => api('/billing/portal', { method: 'POST' });
+export const getStorage = () => api('/storage');
+export const setStoragePacks = (packs) => api('/billing/storage', { method: 'PUT', body: { packs } });
 
 /**
  * Start a plan change. Resolves to one of:

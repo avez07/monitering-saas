@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { CardSkeleton, ConfirmDialog, DataTable, ErrorState } from '@/components/app';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -9,8 +9,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Progress } from '@/components/ui/progress';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { formatBytesGb } from '@/pages/apps/model';
 import { useSession } from '@/lib/session';
-import { cancelSubscription, getBilling, openPortal, startCheckout } from './billing-api';
+import { cancelSubscription, getBilling, getStorage, openPortal, startCheckout } from './billing-api';
 import { useCall, useDo } from './api';
 import BillingProfile from './BillingProfile';
 
@@ -52,6 +53,7 @@ const features = (plan, currency) => [
   `${plan.members} team member${plan.members === 1 ? '' : 's'}`,
   `${plan.alertRules} alert rules`,
   `${days(plan.retentionDays)} of history`,
+  ...(plan.storageGb ? [`${plan.storageGb} GB storage per month for logs and traces`] : []),
 ];
 
 function Usage({ label, used, limit, loading }) {
@@ -74,6 +76,24 @@ function Usage({ label, used, limit, loading }) {
   );
 }
 
+function StorageUsage({ storage }) {
+  const data = storage.data;
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-2 text-sm">
+        <span className="font-medium">Storage this month</span>
+        <span className="tabular-nums text-muted-foreground">
+          {data ? `${formatBytesGb(data.usedBytes)} of ${formatBytesGb(data.limitBytes)}` : '…'}
+        </span>
+      </div>
+      <Progress value={Math.min(100, data?.percent ?? 0)} aria-label="Storage used" className="h-2" />
+      <Link to="/settings/storage" className="inline-block text-sm underline underline-offset-4">
+        Manage storage
+      </Link>
+    </div>
+  );
+}
+
 const count = (path) => () => api(path).then((rows) => (Array.isArray(rows) ? rows.length : 0));
 
 export default function Plan() {
@@ -90,6 +110,7 @@ export default function Plan() {
   const servers = useCall(['count', 'servers'], count('/servers'));
   const websites = useCall(['count', 'websites'], count('/websites'));
   const members = useCall(['count', 'members'], count('/members'), { enabled: allowed });
+  const storage = useCall(['storage'], getStorage);
   const [interval, setInterval] = useState('monthly');
   const [currencyChoice, setCurrency] = useState(null);
   const [target, setTarget] = useState(null);
@@ -216,6 +237,7 @@ export default function Plan() {
               loading={members.isPending}
             />
           )}
+          {!storage.isError && <StorageUsage storage={storage} />}
           <p className="text-sm text-muted-foreground">
             History is kept for {days(current.retentionDays)}.
           </p>

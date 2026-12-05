@@ -85,10 +85,11 @@ export function otlpRoutes(store, limits) {
         if (error.status === 429) return retryable(res, 429, 30, 'rate_limited', 'Too many telemetry requests from this key. Batch more data per request.');
         throw error;
       }
-      const quota = await checkQuota(orgId, planId);
+      const { storageBytes } = await orgPlanCached(store, orgId);
+      const quota = await checkQuota(orgId, planId, storageBytes);
       if (quota.over)
         // The agent pauses container logs for 5 minutes on `logs_quota` (docs/api/advanced-telemetry.md section 5).
-        return retryable(res, 429, quota.retryAfter, agentId ? 'logs_quota' : 'quota_exceeded', 'The monthly telemetry volume of your plan is used up. Upgrade or wait for the next month.');
+        return retryable(res, 429, quota.retryAfter, agentId ? 'logs_quota' : 'quota_exceeded', 'Your monthly storage is used up. Add storage, upgrade or wait for the next month.');
       if (signal !== 'metrics' && (await otelOverloaded()))
         return retryable(res, 503, 5, 'overloaded', 'Telemetry ingest is busy. Retry shortly.');
 
@@ -121,7 +122,10 @@ export function otlpRoutes(store, limits) {
           retentionDays: retentionDays(planId),
         });
       }
-      await Promise.all([addUsage(store, orgId, planId, raw.length, signal), agentId ? null : markSeen(keyId, signal)]);
+      await Promise.all([
+        addUsage(store, orgId, planId, raw.length, signal, storageBytes),
+        agentId ? null : markSeen(keyId, signal),
+      ]);
       const payload = encodeResponse(signal, { json, rejected, message });
       if (json) res.json(payload);
       else res.status(200).type('application/x-protobuf').send(payload);

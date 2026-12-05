@@ -11,7 +11,7 @@ Code is complete; it activates when you add keys. Without keys, checkout returns
 | `STRIPE_WEBHOOK_SECRET` | `whsec_...` of the webhook endpoint |
 | `BILLING_PRICE_MAP` | JSON: our plan id -> provider price/plan ids (below) |
 | `COMPANY_GSTIN`, `COMPANY_STATE` | your GSTIN and 2-digit state code (decides CGST+SGST vs IGST) |
-| `BILLING_DEV_MODE` | `true` only on a dev machine: `/api/billing/change` switches plans without payment. Default `false`; the server refuses to start in production with it on. |
+| `BILLING_DEV_MODE` | `true` only on a dev machine: `/api/billing/change` switches plans without payment and `PUT /api/billing/storage` can add storage packs. Default `false`; the server refuses to start in production with it on. |
 
 `BILLING_PRICE_MAP` example (single line in `.env`):
 `{"starter":{"stripe":{"monthly":"price_1...","annual":"price_1..."},"razorpay":{"monthly":"plan_...","annual":"plan_..."}},"pro":{...},"business":{...}}`

@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { MAX_STORAGE_PACKS } from '../services/otel-usage.js';
 import { csrfGuard, platformAuth } from '../services/auth.js';
 import {
   overview,
   listOrgs,
   orgDetail,
   changePlan,
+  changeStorage,
   suspendOrg,
   reactivateOrg,
   listUsers,
@@ -87,6 +89,15 @@ export function platformRoutes(store) {
           ? `${result.plan.name} plan extended.`
           : `Plan changed to ${result.plan.name}.`,
     });
+  });
+
+  router.post('/orgs/:id/storage', async (req, res) => {
+    const input = z
+      .object({ packs: z.number().int().min(0).max(MAX_STORAGE_PACKS), note })
+      .strict()
+      .parse(req.body);
+    const { packs } = await changeStorage(store, admin(req), id.parse(req.params.id), input);
+    res.json({ packs, message: `Extra storage set to ${packs} pack${packs === 1 ? '' : 's'}.` });
   });
 
   router.post('/orgs/:id/suspend', async (req, res) => {

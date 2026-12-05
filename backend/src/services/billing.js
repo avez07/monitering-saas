@@ -4,6 +4,7 @@ import { sendMail } from './mail.js';
 import { computeGst } from './billing-tax.js';
 import { getProviders } from './billing-providers/index.js';
 import { onPlanChanged } from './agent-config.js';
+import { dropLapsedStorage, resetStorageIfFree } from './storage.js';
 
 export const GRACE_DAYS = 7;
 const DAY = 86400000;
@@ -14,6 +15,7 @@ export const billingProvider = {
   async changeSubscription(store, orgId, plan, interval, currency = 'INR') {
     const subscription = await store.find('subscription', { orgId });
     const periodEnd = new Date(Date.now() + (interval === 'annual' ? 365 : 30) * DAY);
+    await dropLapsedStorage(store, subscription);
     await store.update('subscription', subscription.id, {
       planId: plan.id,
       status: 'active',
@@ -48,6 +50,7 @@ export const billingProvider = {
 export async function planChanged(db, orgId) {
   if (!orgId) return;
   try {
+    await resetStorageIfFree(db, orgId);
     await onPlanChanged(db, orgId);
   } catch (error) {
     console.error(`[billing] agent settings update after plan change failed for ${orgId}: ${error.message}`);
@@ -132,6 +135,7 @@ const ownsSubscription = (subscription, event) =>
 async function activate(tx, subscription, event, plan) {
   if (isOlder(subscription, event) || !ownsSubscription(subscription, event)) return;
   const interval = ['monthly', 'annual'].includes(event.interval) ? event.interval : subscription.interval;
+  await dropLapsedStorage(tx, subscription);
   await tx.update('subscription', subscription.id, {
     planId: plan.id,
     status: event.status === 'past_due' ? 'past_due' : 'active',

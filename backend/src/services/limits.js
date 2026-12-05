@@ -1,6 +1,7 @@
 import { RateLimiterRedis, RateLimiterRes } from 'rate-limiter-flexible';
 import { assert } from '../lib/errors.js';
 import { getRedis } from '../lib/redis.js';
+import { storageLimitBytes } from './otel-usage.js';
 
 /**
  * Fixed-window counters shared by every API instance through Redis (rate-limiter-flexible). Counters
@@ -96,8 +97,8 @@ export async function orgHasFeature(store, orgId, name) {
 }
 const featureKey = (orgId) => `feat:${orgId}`;
 /**
- * `{ planId, planName, features }` of the organization's current subscription, cached in Redis for a short
- * time (hot agent paths: remote_write, logs). `planId` is null when there is no valid subscription.
+ * `{ planId, planName, features, storageBytes }` of the organization's current subscription, cached in Redis
+ * for a short time (hot agent paths: remote_write, logs). `planId` is null when there is no valid subscription.
  * Plan changes drop the entry (`forgetOrgFeatures`), so they apply at once.
  */
 export async function orgPlanCached(store, orgId, seconds = 30) {
@@ -107,7 +108,13 @@ export async function orgPlanCached(store, orgId, seconds = 30) {
   let value;
   try {
     const { plan } = await entitlements(store, orgId);
-    value = { planId: plan.id, planName: plan.name, features: plan.features ?? {} };
+    const org = await store.find('organization', { id: orgId });
+    value = {
+      planId: plan.id,
+      planName: plan.name,
+      features: plan.features ?? {},
+      storageBytes: storageLimitBytes(plan, org?.storagePacks),
+    };
   } catch (error) {
     if (error.status !== 402 && error.status !== 403) throw error;
     value = { planId: null, planName: null, features: {} };

@@ -532,6 +532,7 @@ export const appStatus = (s) => APP_STATUS[s] ?? APP_STATUS.idle;
 
 export function formatBytesGb(bytes) {
   const gb = (Number(bytes) || 0) / 1024 ** 3;
+  if (gb > 0 && gb < 1 / 1024) return '<1 MB';
   return gb >= 10 ? `${gb.toFixed(0)} GB` : gb >= 0.1 ? `${gb.toFixed(1)} GB` : `${(gb * 1024).toFixed(0)} MB`;
 }
 

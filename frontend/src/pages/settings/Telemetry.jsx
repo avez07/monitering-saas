@@ -320,7 +320,10 @@ function Usage({ settings }) {
             />
             <p className="text-sm text-muted-foreground">
               Traces {formatBytesGb(u.bySignal?.traces)} · Logs {formatBytesGb(u.bySignal?.logs)}. At
-              100% new data is refused until the month rolls over or you upgrade.
+              100% new data is refused until the month rolls over, you add storage or you upgrade.{' '}
+              <Link to="/settings/storage" className="underline underline-offset-4">
+                Storage and estimate
+              </Link>
             </p>
           </>
         )}

@@ -12,6 +12,8 @@ import {
   GRACE_DAYS,
 } from '../services/billing.js';
 import { GST_RATE, GSTIN_PATTERN } from '../services/billing-tax.js';
+import { setStoragePacks, storageReport } from '../services/storage.js';
+import { MAX_STORAGE_PACKS } from '../services/otel-usage.js';
 import { getProviders, providerForCurrency } from '../services/billing-providers/index.js';
 
 const text = (max) => z.string().trim().max(max);
@@ -64,6 +66,36 @@ export function billingRoutes(store) {
       profile: publicProfile(await store.find('billingProfile', { orgId })),
       canManage: membership.role === 'owner',
     });
+  });
+
+  // Storage usage and estimate: every member may look, only the owner changes the add-on.
+  router.get('/storage', async (req, res) => {
+    const { orgId, membership } = req.context;
+    res.json({
+      ...(await storageReport(store, orgId)),
+      canManage: membership.role === 'owner',
+      canBuy: config.BILLING_DEV_MODE,
+    });
+  });
+  router.put('/billing/storage', permit('owner'), async (req, res) => {
+    const { packs } = z
+      .object({ packs: z.number().int().min(0).max(MAX_STORAGE_PACKS) })
+      .strict()
+      .parse(req.body);
+    const { orgId } = req.context;
+    const current = (await store.find('organization', { id: orgId }))?.storagePacks ?? 0;
+    // Online charging for packs is not built yet: adding is development mode only. Removing is always allowed.
+    assert(
+      packs <= current || config.BILLING_DEV_MODE,
+      503,
+      "Extra storage can't be bought online yet. Contact support to add it.",
+    );
+    const change = await setStoragePacks(store, orgId, packs);
+    await audit(store, req.context, 'billing.storage_changed', `${change.packs} storage packs`, {
+      from: change.before,
+      to: change.packs,
+    });
+    res.json({ ...(await storageReport(store, orgId)), canManage: true, canBuy: config.BILLING_DEV_MODE });
   });
 
   router.get('/billing/profile', permit('owner', 'admin'), async (req, res) =>

@@ -27,7 +27,7 @@ Storage is ClickHouse (traces and logs), not Postgres. If ClickHouse is down, re
 - `200` accepted. JSON requests get `{ "partialSuccess": { "rejectedSpans": "0" } }` (logs: `rejectedLogRecords`, metrics: `rejectedDataPoints`). Protobuf requests get a protobuf `Export*ServiceResponse`. When parts were dropped (a malformed span, sampling is **not** counted as a drop) `rejected*` is the count and `errorMessage` says why.
 - `/v1/metrics`: always `200` with `rejectedDataPoints` = number of data points and `errorMessage: "Metrics are not stored yet."` (counted in usage, nothing kept).
 - `400` body cannot be decoded. `401` bad/missing/revoked key. `402/403` the organization has no active subscription. `413` too large. `415` unsupported content type.
-- `429` over the plan's monthly telemetry volume (or per-key request rate). Headers: `Retry-After: <seconds until the month ends | window end>`; body `{ "error": "...", "code": "quota_exceeded" | "rate_limited" }`. Exporters treat 429 as retryable.
+- `429` over the monthly storage limit (or per-key request rate). Headers: `Retry-After: <seconds until the month ends | window end>`; body `{ "error": "...", "code": "quota_exceeded" | "rate_limited" }`. Exporters treat 429 as retryable.
 - `503` the ingest queue is backed up; `Retry-After: 5`. Exporters retry.
 - Accepted batches go to a BullMQ `otel` queue and are written by the `otel` worker role within seconds (1 minute at most under load).
 
@@ -38,7 +38,7 @@ Storage is ClickHouse (traces and logs), not Postgres. If ClickHouse is down, re
 | Included | 1 GB | 10 GB | 50 GB | 250 GB |
 | Retention | 3 days | 7 days | 15 days | 30 days |
 
-Counted as uncompressed request bytes (the quota table is code, `services/otel-usage.js`; there is no plan column for it yet) (traces + logs + metrics). Email to the organization owner at 80% and at 100% (once each per month). At 100% new data is refused with `429` until the month rolls over or the plan changes.
+Included volume is the plan's `storageGb`; paid plans can add 50 GB storage packs (`docs/api/billing.md`, Storage). Counted as uncompressed request bytes (traces + logs + metrics). Email to the organization owner at 80% and at 100% of the limit including packs (once each per month, not repeated if the limit later changes). At 100% new data is refused with `429` until the month rolls over, packs are added or the plan changes.
 
 ### What is stored
 
@@ -224,7 +224,7 @@ Sampling:
 - `logsMinSeverity` (`trace|debug|info|warn|error|fatal`, default `trace`): lower severities are dropped.
 - Sampled-out data still counts toward the monthly volume (it was received).
 
-`retention` is read-only: it follows the plan.
+`retention` is read-only: it follows the plan. `usage.limitBytes` is the monthly limit including storage packs.
 
 ## 6. Alerts
 

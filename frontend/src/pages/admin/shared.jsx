@@ -117,6 +117,7 @@ export function Pager({ page, pageSize, total, onPage }) {
 const ACTIONS = {
   'org.plan_changed': 'Plan changed',
   'org.plan_extended': 'Plan extended',
+  'org.storage_changed': 'Extra storage changed',
   'org.suspended': 'Organization suspended',
   'org.reactivated': 'Organization reactivated',
   'user.disabled': 'User disabled',

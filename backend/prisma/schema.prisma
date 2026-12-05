@@ -63,6 +63,8 @@ model Organization {
   name                 String
   slug                 String                @unique
   settings             Json                  @default("{}")
+  /// Extra monthly storage packs (services/otel-usage.js STORAGE_PACK). Only counted on paid plans.
+  storagePacks         Int                   @default(0)
   /// Suspended by a platform admin: the org API answers 423 and agent /v1 requests 403.
   suspendedAt          DateTime?
   suspendReason        String?
@@ -293,6 +295,8 @@ model SubscriptionPlan {
   members                 Int
   alertRules              Int
   retentionDays           Int
+  /// Monthly storage included: GB of traces and logs accepted per calendar month.
+  storageGb               Int            @default(1)
   /// Premium switches, e.g. {"advancedDashboard": true, "promMetrics": true} (docs/api/advanced-telemetry.md).
   features                Json           @default("{}")
   createdAt               DateTime       @default(now())

@@ -169,7 +169,8 @@ VictoriaMetrics single-node, compose service `victoriametrics`, `-retentionPerio
   - `GET /overview` returns `{totals:{orgs, users, activeAgents, monitors}, orgsByPlan:[{planId,count}], mrrCents, signupsByDay:[{day,count}], health:{...}}`.
   - `GET /orgs?q=&plan=&status=active|suspended&page=&pageSize=` returns `{items, total}`.
   - `GET /orgs/:id`
-  - `POST /orgs/:id/plan {planId, periodEnd?, note?}`
+  - `POST /orgs/:id/plan {planId, periodEnd?, note?}` (changing to Free also removes storage packs)
+  - `POST /orgs/:id/storage {packs, note?}` grants or removes storage packs (docs/api/billing.md, Storage). Audit: `org.storage_changed`.
   - `POST /orgs/:id/suspend {reason}`
   - `POST /orgs/:id/reactivate`
   - `GET /users?q=&page=`

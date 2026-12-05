@@ -8,7 +8,7 @@ import { select, tables } from '../lib/clickhouse.js';
 import { redactionSchema } from '../services/otel-redact.js';
 import { samplingSchema, normalizeSampling } from '../services/otel-sampling.js';
 import { SEVERITY_LEVELS, SEVERITY_MIN_NUMBER, levelOfSeverityNumber } from '../services/otel-transform.js';
-import { readUsage, quotaBytes, retentionDays, PLAN_RETENTION_DAYS } from '../services/otel-usage.js';
+import { readUsage, quotaBytes, storageLimitBytes, retentionDays, PLAN_RETENTION_DAYS } from '../services/otel-usage.js';
 import { listTelemetryKeys, readSeen } from '../services/otel-auth.js';
 import { clearOtelSettingsCache } from '../queues/otel.js';
 import { randomUUID } from 'node:crypto';
@@ -499,7 +499,8 @@ export function appsRoutes(store) {
     const plan = await planOf(req);
     const row = await store.client.telemetrySettings.findUnique({ where: { orgId: org(req) } });
     const usage = await readUsage(org(req));
-    const limitBytes = quotaBytes(plan.id);
+    const organization = await store.find('organization', { id: org(req) });
+    const limitBytes = quotaBytes(plan.id, storageLimitBytes(plan, organization?.storagePacks));
     return {
       redaction: { rules: Array.isArray(row?.redaction) ? row.redaction : [] },
       sampling: normalizeSampling(row?.sampling),

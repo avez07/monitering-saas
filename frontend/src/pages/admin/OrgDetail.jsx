@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Ban, CreditCard, PlayCircle } from 'lucide-react';
+import { Ban, CreditCard, HardDrive, PlayCircle } from 'lucide-react';
 import {
   ConfirmDialog,
   DataTable,
@@ -279,6 +279,72 @@ function SuspendDialog({ open, onOpenChange, org }) {
   );
 }
 
+/** Grant or remove extra storage packs without payment. */
+function StorageDialog({ open, onOpenChange, org }) {
+  const action = usePlatformAction();
+  const [packs, setPacks] = useState(String(org.storagePacks ?? 0));
+  const [note, setNote] = useState('');
+  const value = Number(packs);
+  const valid = packs !== '' && Number.isInteger(value) && value >= 0 && value <= 20;
+  const submit = async (e) => {
+    e.preventDefault();
+    try {
+      await action.run(`/orgs/${org.id}/storage`, {
+        packs: value,
+        ...(note.trim() ? { note: note.trim() } : {}),
+      });
+      setNote('');
+      onOpenChange(false);
+    } catch {
+      /* toasted by useAction */
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Extra storage</DialogTitle>
+          <DialogDescription>
+            Each pack adds 50 GB per month. Paid plans only. No payment is taken, and the change is
+            recorded in the platform audit log.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="storage-packs">Extra storage packs (0 to 20)</Label>
+            <Input
+              id="storage-packs"
+              type="number"
+              min="0"
+              max="20"
+              value={packs}
+              onChange={(e) => setPacks(e.target.value)}
+              aria-invalid={!valid}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="storage-note">Note for the audit log (optional)</Label>
+            <Textarea
+              id="storage-note"
+              maxLength={500}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!valid || action.isPending}>
+              {action.isPending ? 'Working…' : 'Save'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ---------------------------------------------------------------- tabs
 
 function Fact({ label, children }) {
@@ -502,7 +568,7 @@ const Empty = ({ children }) => (
 export default function AdminOrgDetail() {
   const { id } = useParams();
   const { data, isLoading, error, refetch } = usePlatform(`/orgs/${id}`);
-  const [dialog, setDialog] = useState(null); // 'plan' | 'suspend' | 'reactivate'
+  const [dialog, setDialog] = useState(null); // 'plan' | 'storage' | 'suspend' | 'reactivate'
   const action = usePlatformAction();
 
   if (isLoading) return <LoadingState />;
@@ -528,6 +594,9 @@ export default function AdminOrgDetail() {
           <>
             <Button variant="outline" onClick={() => setDialog('plan')}>
               <CreditCard className="size-4" aria-hidden="true" /> Change plan
+            </Button>
+            <Button variant="outline" onClick={() => setDialog('storage')}>
+              <HardDrive className="size-4" aria-hidden="true" /> Extra storage
             </Button>
             {org.suspendedAt ? (
               <Button onClick={() => setDialog('reactivate')}>
@@ -655,6 +724,12 @@ export default function AdminOrgDetail() {
         org={org}
         subscription={data.subscription}
         plans={data.plans}
+      />
+      <StorageDialog
+        key={`storage-${org.storagePacks}`}
+        open={dialog === 'storage'}
+        onOpenChange={(o) => setDialog(o ? 'storage' : null)}
+        org={org}
       />
       <SuspendDialog
         open={dialog === 'suspend'}

@@ -3,7 +3,8 @@ import { assert } from '../lib/errors.js';
 import { planLimit } from './limits.js';
 import { downgradeProblems } from './billing.js';
 import * as agentConfig from './agent-config.js';
-import { readUsage, quotaBytes } from './otel-usage.js';
+import { readUsage, quotaBytes, storageLimitBytes } from './otel-usage.js';
+import { setStoragePacks, dropLapsedStorage } from './storage.js';
 import { forgetSuspendedOrgs } from './platform-suspension.js';
 import { QUEUE_NAMES } from '../routes/metrics-internal.js';
 import { getQueue } from '../queues/factory.js';
@@ -314,7 +315,10 @@ export async function orgDetail(store, id) {
   const plan = subscription?.plan ?? null;
   let telemetry = null;
   try {
-    telemetry = { ...(await readUsage(id)), quotaBytes: quotaBytes(plan?.id) };
+    telemetry = {
+      ...(await readUsage(id)),
+      quotaBytes: quotaBytes(plan?.id, storageLimitBytes(plan, org.storagePacks)),
+    };
   } catch {
     /* Redis unavailable: the page shows "unknown" */
   }
@@ -367,6 +371,18 @@ async function notifyPlanChanged(store, orgId) {
   }
 }
 
+/** Grant or remove extra storage packs for an organization (no charge; recorded in the platform audit log). */
+export async function changeStorage(store, admin, orgId, { packs, note }) {
+  await requireOrg(store, orgId);
+  const change = await setStoragePacks(store, orgId, packs);
+  await platformAudit(store, admin, 'org.storage_changed', 'organization', orgId, {
+    from: change.before,
+    to: change.packs,
+    ...(note ? { note } : {}),
+  });
+  return change;
+}
+
 /**
  * Change, comp or extend an organization's plan. Staff overrides skip the provider: the subscription
  * row is set directly (status active, period end given or 30 days for paid plans). A provider-billed
@@ -398,9 +414,12 @@ export async function changePlan(store, admin, orgId, { planId, periodEnd, note 
       cancelAtPeriodEnd: false,
       pastDueSince: null,
     };
+    await dropLapsedStorage(tx, current);
     const subscription = current
       ? await tx.update('subscription', current.id, fields)
       : await tx.create('subscription', { orgId, interval: 'monthly', ...fields });
+    // Storage add-ons end on the Free plan.
+    if (plan.id === 'free') await tx.update('organization', orgId, { storagePacks: 0 });
     const action = current?.planId === plan.id ? 'org.plan_extended' : 'org.plan_changed';
     await platformAudit(tx, admin, action, 'organization', orgId, {
       from: current?.planId ?? null,

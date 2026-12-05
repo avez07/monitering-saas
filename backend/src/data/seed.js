@@ -15,6 +15,7 @@ export const plans = [
     members: 1,
     alertRules: 5,
     retentionDays: 7,
+    storageGb: 1,
     features: {},
   },
   {
@@ -30,6 +31,7 @@ export const plans = [
     members: 3,
     alertRules: 20,
     retentionDays: 30,
+    storageGb: 10,
     features: {},
   },
   {
@@ -45,6 +47,7 @@ export const plans = [
     members: 10,
     alertRules: 100,
     retentionDays: 90,
+    storageGb: 50,
     features: PREMIUM,
   },
   {
@@ -60,6 +63,7 @@ export const plans = [
     members: 1000,
     alertRules: 500,
     retentionDays: 365,
+    storageGb: 250,
     features: PREMIUM,
   },
 ];
