@@ -1,3 +1,4 @@
+import { cleanLogLine } from '../src/services/containers.js';
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -181,4 +182,10 @@ test('GET /api/containers/:id/logs answers a structured 503 when ClickHouse is d
   assert.equal(res.status, 503);
   assert.equal(res.body.code, 'telemetry_unavailable');
   assert.equal(res.body.service, 'clickhouse');
+});
+
+test('terminal colour codes are removed from log lines, other text is kept', () => {
+  const esc = String.fromCharCode(27);
+  assert.equal(cleanLogLine(`${esc}[0mGET /metrics ${esc}[32m200${esc}[0m 3.229 ms - -${esc}[0m`), 'GET /metrics 200 3.229 ms - -');
+  assert.equal(cleanLogLine('[INFO] list[0m] stays'), '[INFO] list[0m] stays');
 });
