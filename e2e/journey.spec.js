@@ -335,10 +335,8 @@ test('theme toggle, 375px mobile navigation and sign out', async () => {
   await page.goto('/');
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
   await page.getByRole('button', { name: 'Open menu' }).click();
-  await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Alerts' })
-    .click();
+  // The open menu is a dialog; Alerts sits in its footer, below the main navigation list.
+  await page.getByRole('dialog').getByRole('link', { name: 'Alerts' }).click();
   await expect(page).toHaveURL(/\/alerts/);
   await expect(page.getByRole('heading', { name: 'Alerts', exact: true })).toBeVisible();
   const overflow = await page.evaluate(
