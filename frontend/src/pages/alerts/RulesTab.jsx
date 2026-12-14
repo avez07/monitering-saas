@@ -161,10 +161,12 @@ export default function RulesTab() {
         </p>
         {isAdmin && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setGallery(true)} disabled={atLimit}>
-              <LayoutTemplate className="size-4" aria-hidden="true" />
-              Add from template
-            </Button>
+            {items.length > 0 && (
+              <Button variant="outline" onClick={() => setGallery(true)} disabled={atLimit}>
+                <LayoutTemplate className="size-4" aria-hidden="true" />
+                Add from template
+              </Button>
+            )}
             <Button onClick={() => setEditing({})} disabled={atLimit}>
               <Plus className="size-4" aria-hidden="true" />
               New alert

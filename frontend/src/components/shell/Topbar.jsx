@@ -11,6 +11,7 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { NAV, NAV_APPS } from './Sidebar';
+import { SidebarToggle } from './SidebarToggle';
 import { ThemeToggle } from './ThemeToggle';
 import { UserMenu } from './UserMenu';
 
@@ -61,7 +62,7 @@ function CommandMenu({ open, onOpenChange }) {
 }
 
 /** `onOpenMenu` opens the off-canvas navigation sheet (phones/tablets). */
-export function Topbar({ onOpenMenu }) {
+export function Topbar({ onOpenMenu, collapsed, onToggle }) {
   const crumbs = useCrumbs();
   const [cmdOpen, setCmdOpen] = useState(false);
   useEffect(() => {
@@ -80,6 +81,7 @@ export function Topbar({ onOpenMenu }) {
       <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label="Open menu" onClick={onOpenMenu}>
         <Menu className="size-5" aria-hidden="true" />
       </Button>
+      <SidebarToggle collapsed={collapsed} onToggle={onToggle} />
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
         {crumbs.map((c, i) => (
           <span key={c.label} className="flex min-w-0 items-center gap-1.5">
@@ -100,7 +102,6 @@ export function Topbar({ onOpenMenu }) {
       <button
         type="button"
         onClick={() => setCmdOpen(true)}
-        aria-label="Search"
         className="hidden h-9 w-64 items-center gap-2 rounded-xl border border-input bg-card px-3 text-[13px] text-muted-foreground transition-colors duration-150 hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex"
       >
         <Search className="size-3.5" aria-hidden="true" />
@@ -112,13 +113,6 @@ export function Topbar({ onOpenMenu }) {
       </Button>
       <CommandMenu open={cmdOpen} onOpenChange={setCmdOpen} />
 
-      <Button asChild size="sm" className="shrink-0">
-        <Link to="/add-server">
-          <Plus className="size-4" aria-hidden="true" />
-          <span className="hidden sm:inline">Add server</span>
-          <span className="sr-only sm:hidden">Add server</span>
-        </Link>
-      </Button>
       <div className="flex items-center gap-1">
         <ThemeToggle />
         <UserMenu />

@@ -67,7 +67,7 @@ export default function Register() {
           Create account
         </Button>
       </form>
-      <p className="mt-6 text-base text-muted-foreground">
+      <p className="mt-6 text-sm text-muted-foreground">
         Already have an account?{' '}
         <Link to="/login" className="font-medium text-foreground underline underline-offset-4">
           Sign in

@@ -1,6 +1,6 @@
 // Plain-language install guides for every tab of the install step. Pure data, so it can be tested
 // and turned into one text file ("Copy all steps", "Print guide").
-import { AFTER_INSTALL, oneCommand } from './model.js';
+import { AFTER_INSTALL, composeUp, oneCommand } from './model.js';
 
 const CHECK = {
   title: 'Check that it worked',
@@ -186,10 +186,20 @@ export function dockerSteps({ command, compose, desktop }) {
     },
     {
       title: 'Or use Docker Compose',
-      what: 'The same thing as a compose file. Save it as compose.yaml and run docker compose up -d. Skip this if you used the command above.',
+      what: `The same thing as a compose file. Save it as compose.yaml and ${desktop ? 'run docker compose up -d' : 'start it with the command in the next step'}. Skip this if you used the command above.`,
       commands: compose,
-      expect: 'Container yuktiops-agent Started.',
+      expect: desktop ? 'Container yuktiops-agent Started.' : 'A file called compose.yaml.',
     },
+    ...(desktop
+      ? []
+      : [
+          {
+            title: 'Start it with Compose',
+            what: 'Run this in the folder with compose.yaml. Skip this if you used the docker run command.',
+            commands: composeUp('linux'),
+            expect: 'Container yuktiops-agent Started.',
+          },
+        ]),
     {
       title: 'Check that it worked',
       what: 'Asks the agent inside the container for its status.',

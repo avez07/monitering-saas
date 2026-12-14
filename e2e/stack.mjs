@@ -24,6 +24,8 @@ const env = {
   ...process.env,
   NODE_ENV: 'development',
   DATABASE_URL,
+  // Its own Redis database: a dev worker on the default one would take the tests' queued jobs.
+  REDIS_URL: process.env.E2E_REDIS_URL || 'redis://localhost:6379/2',
   PORT: String(API_PORT),
   APP_URL: WEB_URL,
   API_PUBLIC_URL: API_URL,

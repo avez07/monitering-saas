@@ -175,7 +175,7 @@ export default function ContactsTab() {
             </>
           )}
         </p>
-        {isAdmin && (
+        {isAdmin && items.length > 0 && (
           <Button onClick={() => setDialog({ mode: 'add' })}>
             <Plus className="size-4" aria-hidden="true" />
             Add a contact

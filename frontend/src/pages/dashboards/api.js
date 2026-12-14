@@ -9,7 +9,6 @@ export const retryDelay = (count, error) => (error?.status === 429 ? 10000 * (co
 
 const opts = { retry: retryPolicy, retryDelay, staleTime: 5 * 60000 };
 
-export const usePresets = (enabled = true) => useApi('/dashboards/presets', {}, { ...opts, enabled });
 export const usePreset = (id, enabled = true) => useApi(`/dashboards/presets/${id}`, {}, { ...opts, enabled });
 export const useTargets = (enabled = true) =>
   useApi('/dashboards/targets', {}, { ...opts, staleTime: 30000, refetchInterval: 60000, enabled });

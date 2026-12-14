@@ -18,8 +18,8 @@ import { useServers } from './api';
 import { bySeverity, serverReason, serverStatus, statusLabel } from './status';
 
 const STRIP = {
-  healthy: 'bg-emerald-500',
-  warning: 'bg-amber-500',
+  healthy: 'bg-success',
+  warning: 'bg-warning',
   unhealthy: 'bg-destructive',
   unknown: 'bg-muted-foreground/40',
 };
@@ -99,11 +99,14 @@ export default function ServerList() {
                 Show Docker hosts
               </label>
             </div>
-            <Button asChild>
-              <Link to="/add-server">
-                <Plus className="size-4" aria-hidden="true" /> Add server
-              </Link>
-            </Button>
+            {/* With no servers, the empty state below has the button. */}
+            {servers.length > 0 && (
+              <Button asChild>
+                <Link to="/add-server">
+                  <Plus className="size-4" aria-hidden="true" /> Add server
+                </Link>
+              </Button>
+            )}
           </div>
         }
       />

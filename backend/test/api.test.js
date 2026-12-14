@@ -73,7 +73,7 @@ test('session cookie is httpOnly and SameSite, only a hash is stored, and logout
   assert.equal(replay.status, 401);
 });
 
-test('logout-all revokes every session of the user, and expired or idle sessions are rejected', async () => {
+test('logout-all revokes every session of the user, and sessions older than 1 day or expired are rejected', async () => {
   const owner = await register(app, 'Multi');
   const second = browser(app);
   await second.post('/api/auth/login').send({ email: owner.email, password: PASSWORD });
@@ -84,10 +84,11 @@ test('logout-all revokes every session of the user, and expired or idle sessions
   const third = browser(app);
   await third.post('/api/auth/login').send({ email: owner.email, password: PASSWORD });
   const [live] = await store.list('session', { revokedAt: null });
-  await store.update('session', live.id, { lastUsedAt: new Date(Date.now() - 8 * 86400000) });
-  assert.equal((await third.get('/api/auth/me')).status, 401, 'idle for 8 days');
+  assert.equal(live.expiresAt.getTime() - live.createdAt.getTime() <= 86400000 + 5000, true, '1 day');
+  await store.update('session', live.id, { createdAt: new Date(Date.now() - 86400000 - 1000) });
+  assert.equal((await third.get('/api/auth/me')).status, 401, 'older than 1 day');
   await store.update('session', live.id, {
-    lastUsedAt: new Date(),
+    createdAt: new Date(),
     expiresAt: new Date(Date.now() - 1000),
   });
   assert.equal((await third.get('/api/auth/me')).status, 401, 'past the absolute limit');

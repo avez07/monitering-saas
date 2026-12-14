@@ -4,8 +4,7 @@ import { token as newToken, digest } from '../lib/crypto.js';
 import { assertOrgUnlocked } from './platform-suspension.js';
 
 export const SESSION_COOKIE = 'yuktiops_session';
-const IDLE_MS = 7 * 86400000; // sign out after 7 idle days
-const ABSOLUTE_MS = 30 * 86400000; // and never keep a session longer than 30 days
+const SESSION_MS = 86400000; // a login lasts 1 day, however active the user is
 const TOUCH_EVERY_MS = 60000;
 
 export const publicUser = ({ id, name, email, emailVerifiedAt, isPlatformAdmin }) => ({
@@ -39,11 +38,11 @@ export async function startSession(store, req, res, user) {
   await store.create('session', {
     userId: user.id,
     tokenHash: digest(raw),
-    expiresAt: new Date(Date.now() + ABSOLUTE_MS),
+    expiresAt: new Date(Date.now() + SESSION_MS),
     userAgent: String(req.headers['user-agent'] || '').slice(0, 300),
     ip: String(req.ip || '').slice(0, 64),
   });
-  res.cookie(SESSION_COOKIE, raw, { ...cookieOptions(), maxAge: ABSOLUTE_MS });
+  res.cookie(SESSION_COOKIE, raw, { ...cookieOptions(), maxAge: SESSION_MS });
 }
 export function clearSessionCookie(res) {
   res.clearCookie(SESSION_COOKIE, cookieOptions());
@@ -69,7 +68,8 @@ export async function resolveSession(store, req) {
     session &&
       !session.revokedAt &&
       session.expiresAt.getTime() > now &&
-      now - session.lastUsedAt.getTime() < IDLE_MS,
+      // Also by age, so sessions issued with a longer lifetime end on the same 1-day rule.
+      now - session.createdAt.getTime() < SESSION_MS,
     401,
     'Your session has expired. Please sign in again.',
   );

@@ -9,6 +9,8 @@ Run every command from the repository root. You need **Node.js 22.12+**, npm and
 | 5173 | Dashboard (Vite dev server, proxies /api) | http://localhost:5173                  |
 | 4000 | API (`/api`, agent protocol `/v1`)        | http://localhost:4000/api/health       |
 | 5432 | PostgreSQL + TimescaleDB (Docker)         | `postgresql://yuktiops@localhost:5432` |
+| 6379 | Redis (Docker, **required**)              | `redis://localhost:6379`               |
+| 8123 | ClickHouse (Docker, optional: Apps pages) | http://localhost:8123/ping             |
 | 1025 | Mailpit SMTP (Docker)                     | where every email is sent in dev       |
 | 8025 | Mailpit inbox (Docker)                    | http://localhost:8025                  |
 | 8428 | VictoriaMetrics (Docker, premium metrics) | http://localhost:8428/health           |
@@ -20,23 +22,32 @@ The browser tests use their own API on **4060** and the database `yuktiops_e2e`;
 
 ```powershell
 Copy-Item .env.example .env        # only if you do not have a .env yet
-docker compose up -d postgres mailpit victoriametrics
+docker compose up -d postgres redis mailpit victoriametrics
 npm install
 npm run db:generate
 npm run db:migrate
+npm run db:seed                    # plan definitions
 ```
 
 **After pulling new code**, run `npm install`, `npm run db:migrate` and `npm run db:seed` (new tables and plan features, for example the premium advanced metrics and platform admin).
+
+**Redis is required.** Without it the pages load, but sign-up and sign-in fail with "Redis is not reachable." `.env` needs `REDIS_URL=redis://localhost:6379/0` (copy it from `.env.example` if your `.env` is older).
 
 `.env` holds local dummy values only. `APP_URL` must match the address you open in the browser (default `http://localhost:5173`), or the API answers "Cross-site request blocked".
 
 ## 2. Run it
 
+Start Docker Desktop, then the services (do this again after a reboot), then the app:
+
 ```powershell
+docker compose up -d postgres redis mailpit victoriametrics
+docker compose ps    # postgres and redis should show "healthy"
 npm run dev          # API + background worker + dashboard, all with live reload
 ```
 
 Open **http://localhost:5173**. Stop with **Ctrl+C**.
+
+A new database has **no accounts**, so there is nothing to sign in to yet: create one at http://localhost:5173/register first (password of 10+ characters).
 
 **Separate terminals (Backend, Worker, Frontend each in its own window):** run one command per terminal, from the repo root:
 
@@ -106,7 +117,7 @@ npm run site:build   # marketing site
 npm run loadtest     # 500 simulated agents; read the header of deploy/loadtest/loadtest.mjs first
 ```
 
-`npm run test:e2e` needs Docker (`postgres` and `mailpit` up) and Google Chrome (or `E2E_CHANNEL= npx playwright install chromium`). It starts its own API, worker and dashboard (ports 4060 and 5173) and creates the database `yuktiops_e2e`; it reuses servers already running on those ports. Useful variables: `E2E_DATABASE_URL`, `E2E_API_PORT`, `E2E_WEB_PORT`, `E2E_MAILPIT_URL`. Reports of failures (screenshots, traces) go to `test-results/`.
+`npm run test:e2e` needs Docker (`postgres`, `redis` and `mailpit` up) and Google Chrome (or `E2E_CHANNEL= npx playwright install chromium`). It starts its own API, worker and dashboard (ports 4060 and 5173) and creates the database `yuktiops_e2e`; it reuses servers already running on those ports. Useful variables: `E2E_DATABASE_URL`, `E2E_API_PORT`, `E2E_WEB_PORT`, `E2E_MAILPIT_URL`. Reports of failures (screenshots, traces) go to `test-results/`.
 
 ## 6. Run the full stack in Docker
 
@@ -120,22 +131,25 @@ Set `APP_URL=http://localhost:4000` in `.env` first. If port 4000 is busy: `$env
 
 ## Useful commands
 
-| Command                       | What it does                                                |
-| ----------------------------- | ----------------------------------------------------------- |
-| `npm run dev`                 | API, worker and dashboard with live reload                  |
-| `npm run dev:backend` / `dev:worker` / `dev:frontend` | One service per terminal              |
-| `npm run dev:terminals`       | Opens the three above in separate terminals                 |
-| `npm run worker`              | Only the background worker (checks, alerts, email, cleanup) |
-| `npm run db:migrate`          | Apply database migrations                                   |
-| `npm run db:seed`             | Insert/update plan definitions (also runs at API start)     |
-| `npm run admin:create -- <email>` / `admin:revoke -- <email>` | Grant / remove platform admin (`/admin`) |
-| `npm run agent`               | Start the saved development agent                           |
-| `npm run site:dev`            | Marketing site with live reload                             |
-| `npm run format`              | Prettier on the code                                        |
-| `docker compose logs mailpit` | See captured emails (or open http://localhost:8025)         |
+| Command                                                       | What it does                                                |
+| ------------------------------------------------------------- | ----------------------------------------------------------- |
+| `npm run dev`                                                 | API, worker and dashboard with live reload                  |
+| `npm run dev:backend` / `dev:worker` / `dev:frontend`         | One service per terminal                                    |
+| `npm run dev:terminals`                                       | Opens the three above in separate terminals                 |
+| `npm run worker`                                              | Only the background worker (checks, alerts, email, cleanup) |
+| `npm run db:migrate`                                          | Apply database migrations                                   |
+| `npm run db:seed`                                             | Insert/update plan definitions (also runs at API start)     |
+| `npm run admin:create -- <email>` / `admin:revoke -- <email>` | Grant / remove platform admin (`/admin`)                    |
+| `npm run agent`                                               | Start the saved development agent                           |
+| `npm run site:dev`                                            | Marketing site with live reload                             |
+| `npm run format`                                              | Prettier on the code                                        |
+| `docker compose logs mailpit`                                 | See captured emails (or open http://localhost:8025)         |
 
 ## Troubleshooting
 
+- **Cannot sign up or sign in / "Redis is not reachable.":** `docker compose up -d redis`, then try again (no app restart needed). Also check `REDIS_URL` in `.env`.
+- **"Email or password is incorrect." on a new setup:** the account does not exist yet; register at `/register`.
+- **Apps pages show "Telemetry storage is unavailable":** expected without ClickHouse. To enable it, run `docker compose up -d clickhouse`, then `npm run ch:migrate -w backend` and restart the API.
 - **Cannot connect to the database:** `docker compose up -d postgres`, then check `DATABASE_URL` in `.env`.
 - **"Cross-site request blocked":** `APP_URL` in `.env` does not match the address in your browser.
 - **No emails arrive:** make sure Mailpit is up (`docker compose up -d mailpit`) and `SMTP_HOST=localhost`, `SMTP_PORT=1025`.

@@ -3,12 +3,9 @@ import {
   Activity,
   Bell,
   Container,
-  Gauge,
   Globe,
   Layers,
   LayoutDashboard,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plug,
   ScrollText,
   Server,
@@ -25,7 +22,6 @@ export const NAV = [
   { to: '/containers', label: 'Containers', icon: Container },
   { to: '/services', label: 'Services', icon: Layers },
   { to: '/websites', label: 'Websites & APIs', icon: Globe },
-  { to: '/dashboards', label: 'Dashboards', icon: Gauge },
   { to: '/alerts', label: 'Alerts', icon: Bell },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
@@ -64,7 +60,7 @@ function NavItem({ to, label, icon: Icon, end, collapsed, onNavigate }) {
           <span
             aria-hidden="true"
             className={cn(
-              'absolute left-0 top-2.5 h-5 w-[3px] origin-center rounded-r-full bg-primary transition-[transform,opacity] duration-200',
+              'absolute left-0 top-2.5 h-5 w-[3px] origin-center rounded-r-full bg-success transition-[transform,opacity] duration-200',
               isActive ? 'scale-y-100 opacity-100' : 'scale-y-0 opacity-0',
             )}
           />
@@ -96,7 +92,7 @@ function SectionLabel({ id, collapsed, children }) {
   return collapsed ? (
     <div role="separator" className="mx-3 my-3 h-px bg-sidebar-border" />
   ) : (
-    <p id={id} className="mt-4 px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
+    <p id={id} className="mt-4 px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/80">
       {children}
     </p>
   );
@@ -134,7 +130,7 @@ function SidebarFooter({ collapsed, onNavigate }) {
 }
 
 /** Contents of the sidebar (logo, nav, footer). Used inside the desktop aside and the mobile sheet. */
-export function SidebarContent({ collapsed = false, onToggle, onNavigate }) {
+export function SidebarContent({ collapsed = false, onNavigate }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center px-3">
@@ -142,7 +138,10 @@ export function SidebarContent({ collapsed = false, onToggle, onNavigate }) {
           to="/"
           onClick={onNavigate}
           aria-label="YuktiOps home"
-          className="flex h-10 items-center overflow-hidden rounded-xl px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          className={cn(
+            'flex h-10 items-center overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+            collapsed ? 'w-full justify-center' : 'px-1.5',
+          )}
         >
           <Logo compact={collapsed} />
         </NavLink>
@@ -150,40 +149,13 @@ export function SidebarContent({ collapsed = false, onToggle, onNavigate }) {
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-2">
         <SidebarNav collapsed={collapsed} onNavigate={onNavigate} />
       </div>
-      {onToggle && (
-        <div className="px-3 pb-2">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={onToggle}
-                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                aria-expanded={!collapsed}
-                className="flex h-9 w-full items-center gap-3 overflow-hidden rounded-xl px-3 text-xs font-medium text-sidebar-foreground/80 transition-colors duration-200 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-              >
-                {collapsed ? (
-                  <PanelLeftOpen className="size-[18px] shrink-0" aria-hidden="true" />
-                ) : (
-                  <PanelLeftClose className="size-[18px] shrink-0" aria-hidden="true" />
-                )}
-                <span className={cn('truncate transition-opacity duration-200', collapsed && 'opacity-0')}>Collapse</span>
-              </button>
-            </TooltipTrigger>
-            {collapsed && (
-              <TooltipContent side="right" sideOffset={12}>
-                Expand sidebar
-              </TooltipContent>
-            )}
-          </Tooltip>
-        </div>
-      )}
       <SidebarFooter collapsed={collapsed} onNavigate={onNavigate} />
     </div>
   );
 }
 
 /** Desktop sidebar: 256px with labels, collapses to a 72px icon rail with a width transition. */
-export function Sidebar({ collapsed, onToggle }) {
+export function Sidebar({ collapsed }) {
   return (
     <aside
       data-collapsed={collapsed}
@@ -192,7 +164,7 @@ export function Sidebar({ collapsed, onToggle }) {
         collapsed ? 'w-[4.5rem]' : 'w-64',
       )}
     >
-      <SidebarContent collapsed={collapsed} onToggle={onToggle} />
+      <SidebarContent collapsed={collapsed} />
     </aside>
   );
 }

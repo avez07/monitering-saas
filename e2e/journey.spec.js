@@ -113,11 +113,15 @@ test('the Add server wizard creates the API key and a copyable install command',
 test('the development agent connects and the wizard shows Connected', async () => {
   agentDir = mkdtempSync(join(tmpdir(), 'yuktiops-e2e-agent-'));
   const args = ['backend/scripts/agent.mjs', '--register', '--key', state.key, '--api', API_URL];
-  if (state.setupId) args.push('--setup', state.setupId);
   await page.goto('/add-server');
   // The wizard keeps nothing across reloads, so walk to the install step again and wait there.
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('textbox', { name: 'Your API key' }).fill(state.key);
+  // A reopened wizard makes a new setup id and waits for that one, so register with it.
+  const command = page.getByLabel('install command', { exact: true });
+  await expect(command).toContainText(state.key);
+  const setupId = (await command.innerText()).match(/st_[a-f0-9]{24}/)?.[0];
+  if (setupId) args.push('--setup', setupId);
   await page.getByRole('button', { name: 'I ran the command' }).click();
   await expect(page.getByText('Step 5 of 5')).toBeVisible();
   // Run the command from the install step: registers this machine and starts sending.
@@ -152,6 +156,22 @@ test('the server page draws charts for all four time ranges', async () => {
     await expect(cpu.locator('.recharts-area-area, .recharts-line-curve').first()).toBeVisible();
     await expect(page.getByText('No data in this time range yet.')).toHaveCount(0);
   }
+});
+
+test('the advanced dashboard is reached from the server page; old Dashboards links go to Servers', async () => {
+  await page.goto(`/servers/${state.agentId}`);
+  await expect(
+    page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Dashboards' }),
+  ).toHaveCount(0);
+  await page.getByRole('link', { name: 'Advanced dashboard' }).click();
+  await expect(page).toHaveURL(new RegExp(`/servers/${state.agentId}/advanced`));
+  // The Free plan sees the locked preview.
+  await expect(
+    page.getByRole('heading', { name: 'The advanced dashboard is on Pro and Business' }),
+  ).toBeVisible();
+
+  await page.goto('/dashboards/node-exporter-full');
+  await expect(page).toHaveURL(/\/servers$/);
 });
 
 test('the Connection tab explains each state: connected, waiting, problem and silent', async () => {

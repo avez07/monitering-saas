@@ -71,9 +71,12 @@ export default function ContainerList() {
         title="Containers"
         description="Docker containers running on your Docker hosts and servers. Stopped ones are shown first."
         actions={
-          <Button onClick={() => setDialog(true)}>
-            <Plus className="size-4" aria-hidden="true" /> Monitor Docker containers
-          </Button>
+          // With nothing to list, the empty state below has the button.
+          total > 0 && (
+            <Button onClick={() => setDialog(true)}>
+              <Plus className="size-4" aria-hidden="true" /> Monitor Docker containers
+            </Button>
+          )
         }
       />
       <MonitorDockerDialog open={dialog} onOpenChange={setDialog} />

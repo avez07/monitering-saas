@@ -1,14 +1,19 @@
-import { Activity } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-/** Brand mark. `compact` renders only the rounded mark (used when the sidebar is collapsed). */
-export function Logo({ className, compact = false }) {
+/**
+ * Brand logo. One file per theme: the dark one lightens the navy parts so they stay visible.
+ * `compact` renders only the mark (used when the sidebar is collapsed). Size the full logo by
+ * height through `imgClassName`; the width follows.
+ */
+export function Logo({ className, imgClassName = 'h-6', compact = false }) {
+  const name = compact ? 'logo-mark' : 'logo';
+  const ext = compact ? 'svg' : 'png';
+  const size = compact ? { width: 666, height: 317 } : { width: 800, height: 128 };
+  const img = cn('w-auto max-w-none shrink-0', compact ? 'h-[1.125rem]' : imgClassName);
   return (
-    <span className={cn('inline-flex items-center gap-2.5', className)}>
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-        <Activity className="size-[18px]" aria-hidden="true" />
-      </span>
-      {!compact && <span className="font-serif text-base font-semibold tracking-tight">YuktiOps</span>}
+    <span className={cn('inline-flex items-center', className)}>
+      <img src={`/${name}-light.${ext}`} alt="YuktiOps" {...size} className={cn(img, 'dark:hidden')} />
+      <img src={`/${name}-dark.${ext}`} alt="YuktiOps" {...size} className={cn(img, 'hidden dark:block')} />
     </span>
   );
 }

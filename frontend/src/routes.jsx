@@ -15,7 +15,6 @@ const Auth = lazy(() => import('@/pages/auth'));
 const Overview = lazy(() => import('@/pages/overview'));
 const Servers = lazy(() => import('@/pages/servers'));
 const Containers = lazy(() => import('@/pages/containers'));
-const Dashboards = lazy(() => import('@/pages/dashboards'));
 const Services = lazy(() => import('@/pages/services'));
 const Websites = lazy(() => import('@/pages/websites'));
 const Alerts = lazy(() => import('@/pages/alerts'));
@@ -97,7 +96,8 @@ export const routes = [
               { path: '/', element: <Overview /> },
               { path: '/servers/*', element: <Servers /> },
               { path: '/containers/*', element: <Containers /> },
-              { path: '/dashboards/*', element: <Dashboards /> },
+              // The dashboards list is gone: the advanced dashboard is a tab on each server page.
+              { path: '/dashboards/*', element: <Navigate to="/servers" replace /> },
               { path: '/services/*', element: <Services /> },
               { path: '/websites/*', element: <Websites /> },
               { path: '/apps/*', element: <Apps /> },

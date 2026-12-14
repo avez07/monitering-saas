@@ -35,25 +35,39 @@ export function AuthLayout({ title, subtitle, children }) {
           <div className="surface card-accent mt-8 p-6">{children}</div>
         </div>
       </main>
-      <aside className="relative hidden overflow-hidden bg-gradient-to-br from-primary/15 via-primary/10 to-accent px-14 py-12 lg:flex lg:flex-col lg:justify-center">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-24 size-96 rounded-full bg-primary/20 blur-3xl"
+      <aside className="relative hidden overflow-hidden border-l border-border/60 bg-accent/40 px-14 py-12 lg:flex lg:flex-col lg:justify-center">
+        {/* The logo mark, large and faint, bleeding off the corner. */}
+        <img
+          src="/logo-mark-light.svg"
+          alt=""
+          className="pointer-events-none absolute -bottom-10 -right-28 w-[36rem] max-w-none opacity-[0.07] dark:hidden"
+        />
+        <img
+          src="/logo-mark-dark.svg"
+          alt=""
+          className="pointer-events-none absolute -bottom-10 -right-28 hidden w-[36rem] max-w-none opacity-[0.08] dark:block"
         />
         <div className="relative max-w-lg">
-          <p className="text-xs font-medium uppercase tracking-wider text-primary">YuktiOps</p>
-          <h2 className="mt-3 font-serif text-2xl font-semibold leading-tight tracking-tight">
-            Simple monitoring for your servers and websites
+          <h2 className="font-serif text-3xl font-semibold leading-tight tracking-tight">
+            Simple monitoring for your <span className="text-primary">servers</span> and{' '}
+            <span className="text-success">websites</span>
           </h2>
-          <p className="mt-2 text-base text-muted-foreground">Set up in about two minutes.</p>
-          <ul className="mt-10 flex flex-col gap-6">
-            {promises.map(({ icon: Icon, title: t, text }) => (
-              <li key={t} className="flex items-start gap-3.5">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-card text-primary shadow-sm">
+          <div aria-hidden="true" className="mt-5 h-1 w-16 rounded-full bg-highlight" />
+          <p className="mt-5 text-base text-muted-foreground">Set up in about two minutes.</p>
+          <ul className="mt-10 flex flex-col gap-4">
+            {promises.map(({ icon: Icon, title: t, text }, i) => (
+              <li key={t} className="surface flex items-start gap-3.5 p-4">
+                <span
+                  className={
+                    i === 1
+                      ? 'flex size-10 shrink-0 items-center justify-center rounded-xl bg-success/10 text-success'
+                      : 'flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary'
+                  }
+                >
                   <Icon className="size-4" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="text-sm font-medium">{t}</p>
+                  <p className="text-sm font-semibold">{t}</p>
                   <p className="mt-0.5 text-sm text-muted-foreground">{text}</p>
                 </div>
               </li>

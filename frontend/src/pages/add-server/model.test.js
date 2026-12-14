@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dockerCompose, dockerRun } from './model.js';
+import { composeUp, dockerCompose, dockerRecreate, dockerRun } from './model.js';
 
 const base = { key: 'yk_live_abcdefgh1234', docker: true };
 
@@ -83,4 +83,30 @@ test('the setup id is passed to the container only when there is one', () => {
   assert.match(dockerRun({ ...base, setupId }), new RegExp(`-e YUKTIOPS_SETUP_ID=${setupId}`));
   assert.match(dockerCompose({ ...base, setupId }), new RegExp(`YUKTIOPS_SETUP_ID: ${setupId}`));
   assert.ok(!dockerRun(base).includes('YUKTIOPS_SETUP_ID'));
+});
+
+test('recreate: removes the old container, keeps the volume, asks for no API key', () => {
+  for (const [platform, shell] of [
+    ['linux'],
+    ['mac'],
+    ['windows', 'powershell'],
+    ['windows', 'gitbash'],
+  ]) {
+    const out = dockerRecreate({ platform, shell, apiUrl: 'http://localhost:4000' });
+    assert.ok(out.startsWith('docker rm -f yuktiops-agent\n'));
+    assert.ok(!/API_KEY|SETUP_ID|docker volume/.test(out));
+    assert.match(out, /-v yuktiops-agent:\/var\/lib\/yuktiops/);
+    assert.match(out, /HOST_ROOT=\/host/);
+    assert.match(out, /YUKTIOPS_API_URL=http:\/\/localhost:4000/);
+    assert.match(out, /docker\.sock:ro/);
+    assert.match(out, platform === 'linux' ? /--group-add \$\(stat/ : /--group-add 0/);
+    assert.equal(out.includes('MSYS_NO_PATHCONV=1 docker run'), shell === 'gitbash');
+  }
+});
+
+test('image override and compose without a key', () => {
+  assert.match(dockerRun({ ...base, image: 'yuktiops-agent:local' }), /yuktiops-agent:local$/);
+  assert.ok(!dockerCompose({ docker: true, registered: true }).includes('API_KEY'));
+  assert.match(composeUp('linux'), /^DOCKER_GID=\$\(stat .*docker compose up -d$/);
+  assert.equal(composeUp('mac'), 'docker compose up -d');
 });

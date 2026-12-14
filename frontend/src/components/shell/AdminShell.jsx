@@ -5,8 +5,6 @@ import {
   Building2,
   LayoutDashboard,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   ScrollText,
   ShieldCheck,
   Users,
@@ -18,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { Logo } from './Logo';
+import { SidebarToggle } from './SidebarToggle';
 import { ThemeToggle } from './ThemeToggle';
 import { UserMenu } from './UserMenu';
 
@@ -74,7 +73,7 @@ function NavItem({ to, label, icon: Icon, end, collapsed, onNavigate }) {
           <span
             aria-hidden="true"
             className={cn(
-              'absolute left-0 top-2.5 h-5 w-[3px] rounded-r-full bg-primary transition-[transform,opacity] duration-200',
+              'absolute left-0 top-2.5 h-5 w-[3px] rounded-r-full bg-success transition-[transform,opacity] duration-200',
               isActive ? 'scale-y-100 opacity-100' : 'scale-y-0 opacity-0',
             )}
           />
@@ -105,7 +104,7 @@ function NavItem({ to, label, icon: Icon, end, collapsed, onNavigate }) {
   );
 }
 
-function AdminSidebarContent({ collapsed = false, onToggle, onNavigate }) {
+function AdminSidebarContent({ collapsed = false, onNavigate }) {
   const { organization } = useSession();
   return (
     <div className="flex h-full flex-col">
@@ -114,7 +113,10 @@ function AdminSidebarContent({ collapsed = false, onToggle, onNavigate }) {
           to="/admin"
           onClick={onNavigate}
           aria-label="Yukti Admin home"
-          className="flex h-10 items-center overflow-hidden rounded-xl px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          className={cn(
+            'flex h-10 items-center overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+            collapsed ? 'w-full justify-center' : 'px-1.5',
+          )}
         >
           <Logo compact={collapsed} />
         </NavLink>
@@ -130,28 +132,6 @@ function AdminSidebarContent({ collapsed = false, onToggle, onNavigate }) {
           <NavItem key={item.to} {...item} collapsed={collapsed} onNavigate={onNavigate} />
         ))}
       </nav>
-      {onToggle && (
-        <div className="px-3 pb-2">
-          <button
-            type="button"
-            onClick={onToggle}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-expanded={!collapsed}
-            className="flex h-9 w-full items-center gap-3 overflow-hidden rounded-xl px-3 text-xs font-medium text-sidebar-foreground/80 transition-colors duration-200 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-          >
-            {collapsed ? (
-              <PanelLeftOpen className="size-[18px] shrink-0" aria-hidden="true" />
-            ) : (
-              <PanelLeftClose className="size-[18px] shrink-0" aria-hidden="true" />
-            )}
-            <span
-              className={cn('truncate transition-opacity duration-200', collapsed && 'opacity-0')}
-            >
-              Collapse
-            </span>
-          </button>
-        </div>
-      )}
       {organization && (
         <div className="border-t border-sidebar-border px-3 py-3">
           <NavItem
@@ -203,7 +183,7 @@ export function AdminShell() {
           collapsed ? 'w-[4.5rem]' : 'w-64',
         )}
       >
-        <AdminSidebarContent collapsed={collapsed} onToggle={toggle} />
+        <AdminSidebarContent collapsed={collapsed} />
       </aside>
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent
@@ -231,6 +211,7 @@ export function AdminShell() {
           >
             <Menu className="size-5" aria-hidden="true" />
           </Button>
+          <SidebarToggle collapsed={collapsed} onToggle={toggle} />
           <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
             <AdminBadge className="lg:hidden" />
             <span className="truncate font-medium">{section?.label ?? 'Yukti Admin'}</span>

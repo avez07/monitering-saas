@@ -36,7 +36,7 @@ export function OrgStatus({ suspendedAt }) {
   return (
     <Badge variant="outline" className="gap-1.5 whitespace-nowrap font-medium">
       <span
-        className={cn('size-2 rounded-full', suspendedAt ? 'bg-destructive' : 'bg-emerald-500')}
+        className={cn('size-2 rounded-full', suspendedAt ? 'bg-destructive' : 'bg-success')}
         aria-hidden="true"
       />
       {suspendedAt ? 'Suspended' : 'Active'}
@@ -48,7 +48,7 @@ export function UserStatus({ disabledAt }) {
   return (
     <Badge variant="outline" className="gap-1.5 whitespace-nowrap font-medium">
       <span
-        className={cn('size-2 rounded-full', disabledAt ? 'bg-destructive' : 'bg-emerald-500')}
+        className={cn('size-2 rounded-full', disabledAt ? 'bg-destructive' : 'bg-success')}
         aria-hidden="true"
       />
       {disabledAt ? 'Disabled' : 'Active'}

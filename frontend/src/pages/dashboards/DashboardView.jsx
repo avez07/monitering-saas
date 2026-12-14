@@ -231,7 +231,7 @@ function Waiting({ os }) {
       <EmptyState
         icon={Hourglass}
         title="Advanced metrics need a Linux host"
-        text={`This server runs ${os}. The advanced dashboard uses node_exporter metrics, which the agent collects on Linux hosts only.`}
+        text={`This server runs ${os}. The agent collects the metrics for the advanced dashboard on Linux hosts only.`}
       />
     );
   return (
@@ -259,7 +259,7 @@ function DashboardSkeleton() {
 
 /**
  * The Grafana-like dashboard: variables bar plus collapsible rows of panels on a 24-column grid.
- * `fixedNode` pins $node (server detail "Advanced" tab) and hides the server picker; `server`
+ * `fixedNode` pins $node (server detail "Advanced dashboard" tab) and hides the server picker; `server`
  * gives its OS for the "needs Linux" message.
  */
 export default function DashboardView({ presetId = PRESET_ID, fixedNode, server }) {

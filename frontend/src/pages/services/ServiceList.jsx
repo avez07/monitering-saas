@@ -72,9 +72,12 @@ export default function ServiceList() {
         title="Services"
         description="Things running on your servers, like web servers and databases. Problems are shown first."
         actions={
-          <Button onClick={() => setDialog(true)}>
-            <Plus className="size-4" aria-hidden="true" /> Add a service
-          </Button>
+          // With nothing to list, the empty state below has the button.
+          all.length > 0 && (
+            <Button onClick={() => setDialog(true)}>
+              <Plus className="size-4" aria-hidden="true" /> Add a service
+            </Button>
+          )
         }
       />
       <AddServiceDialog open={dialog} onOpenChange={setDialog} />

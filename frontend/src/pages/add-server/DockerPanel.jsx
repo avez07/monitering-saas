@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import Command from './Command';
 import GuideSteps from './GuideSteps';
+import NotWorking from './NotWorking';
 import { dockerSteps } from './guide';
 import { DOCKER_DENIED_HELP, DOCKER_DESKTOP_NOTE, DOCKER_PLATFORMS, WINDOWS_SHELLS, dockerCompose, dockerRun } from './model';
 
@@ -55,6 +57,24 @@ export function DockerPlatformPicker({ platform, onPlatform, shell, onShell }) {
   );
 }
 
+/** Help for a refused image download: build it, then run `command` (complete, local image). */
+export function DeniedHelp({ command }) {
+  return (
+    <div className="space-y-2">
+      <p className="font-medium">{DOCKER_DENIED_HELP.title}</p>
+      <p>
+        The image is not public yet. In the folder with the YuktiOps source code, run the first
+        block to build it, then the second one.
+      </p>
+      <Command code={DOCKER_DENIED_HELP.build} label="build command" />
+      <Command code={command} label="run command for the image you built" />
+      <p>
+        If the package is private, run <code>{DOCKER_DENIED_HELP.login}</code> first.
+      </p>
+    </div>
+  );
+}
+
 export default function DockerPanel({ release, keyValue, setupId, apiUrl, docker }) {
   const [platform, setPlatform] = useState('linux');
   const [shell, setShell] = useState('powershell');
@@ -76,16 +96,11 @@ export default function DockerPanel({ release, keyValue, setupId, apiUrl, docker
         title="Install the YuktiOps agent with Docker"
         steps={dockerSteps({ command, compose: dockerCompose(common), desktop: platform !== 'linux' })}
       />
-      <Alert>
-        <AlertDescription className="space-y-2">
-          <p className="font-medium">{DOCKER_DENIED_HELP.title}</p>
-          <p>{DOCKER_DENIED_HELP.body}</p>
-          <pre className="overflow-x-auto rounded bg-muted p-2 text-xs">{DOCKER_DENIED_HELP.build}</pre>
-          <p>
-            Or, if the package is private, run <code>{DOCKER_DENIED_HELP.login}</code> first.
-          </p>
-        </AlertDescription>
-      </Alert>
+      <NotWorking>
+        <DeniedHelp
+          command={dockerRun({ ...common, platform, shell, image: DOCKER_DENIED_HELP.image })}
+        />
+      </NotWorking>
     </div>
   );
 }

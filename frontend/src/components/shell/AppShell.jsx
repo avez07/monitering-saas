@@ -47,7 +47,7 @@ export function AppShell() {
       >
         Skip to content
       </a>
-      <Sidebar collapsed={collapsed} onToggle={toggle} />
+      <Sidebar collapsed={collapsed} />
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent
           side="left"
@@ -59,7 +59,7 @@ export function AppShell() {
         </SheetContent>
       </Sheet>
       <div className={cn('transition-[padding] duration-200 ease-out', collapsed ? 'lg:pl-[4.5rem]' : 'lg:pl-64')}>
-        <Topbar onOpenMenu={() => setMobileOpen(true)} />
+        <Topbar onOpenMenu={() => setMobileOpen(true)} collapsed={collapsed} onToggle={toggle} />
         <VerifyBanner />
         <main id="main" className="w-full px-4 pb-10 pt-6 sm:px-6 lg:px-8 lg:pt-8 2xl:px-10">
           <Suspense key={pathname.split('/')[1]} fallback={<LoadingState />}>

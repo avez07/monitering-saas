@@ -147,10 +147,7 @@ const imageOf = (release) =>
 /** Shown next to the Docker command when the pull is refused (image not public yet). */
 export const DOCKER_DENIED_HELP = {
   title: 'See "denied" or "pull access denied"?',
-  body: 'The image is not public yet. Build it from this repository instead, then run the same command with the image yuktiops-agent:local.',
   build: 'docker build -t yuktiops-agent:local -f agent/Dockerfile agent',
-  powershell: 'docker build -t yuktiops-agent:local -f agent/Dockerfile agent',
-  bash: 'docker build -t yuktiops-agent:local -f agent/Dockerfile agent',
   image: 'yuktiops-agent:local',
   login: 'docker login',
 };
@@ -168,6 +165,8 @@ export function dockerRun({
   docker,
   platform = 'linux',
   shell = 'powershell',
+  registered = false,
+  image,
 }) {
   const ps = platform === 'windows' && shell === 'powershell';
   const cont = ps ? ' `' : ' \\';
@@ -175,7 +174,8 @@ export function dockerRun({
     'docker run -d --name yuktiops-agent --restart unless-stopped',
     '--pid host --network host',
     '-v /:/host:ro -e HOST_ROOT=/host',
-    `-e YUKTIOPS_API_KEY=${key || 'YOUR_API_KEY'}`,
+    // An agent that already registered keeps its own credential in the volume and needs no key.
+    ...(registered ? [] : [`-e YUKTIOPS_API_KEY=${key || 'YOUR_API_KEY'}`]),
     ...(setupId ? [`-e YUKTIOPS_SETUP_ID=${setupId}`] : []),
     ...(isLocalApi(apiUrl) ? [`-e YUKTIOPS_API_URL=${apiUrl}`] : []),
     '-v yuktiops-agent:/var/lib/yuktiops',
@@ -187,15 +187,39 @@ export function dockerRun({
           platform === 'linux' ? "--group-add $(stat -c '%g' /var/run/docker.sock)" : '--group-add 0',
         ]
       : []),
-    imageOf(release),
+    image || imageOf(release),
   ];
   const body = lines.map((l, i) => (i === 0 ? l : `  ${l}`));
   const joined = body.map((l, i) => (i < body.length - 1 ? l + cont : l)).join('\n');
   return platform === 'windows' && shell === 'gitbash' ? `MSYS_NO_PATHCONV=1 ${joined}` : joined;
 }
 
+/**
+ * Replace a connected agent container with one that can read Docker. No API key: the agent only
+ * registers when the yuktiops-agent volume holds no credential (agent/internal/cli/cli.go), and
+ * `docker rm` leaves that volume in place.
+ */
+export function dockerRecreate({ release, apiUrl, platform, shell, image }) {
+  const run = dockerRun({
+    release,
+    apiUrl,
+    platform,
+    shell,
+    image,
+    docker: true,
+    registered: true,
+  });
+  return `docker rm -f yuktiops-agent\n${run}`;
+}
+
+/** Start (again) from a compose file. Linux has to tell Compose which group owns the socket. */
+export function composeUp(platform) {
+  const up = 'docker compose up -d';
+  return platform === 'linux' ? `DOCKER_GID=$(stat -c '%g' /var/run/docker.sock) ${up}` : up;
+}
+
 /** The same mounts as docker run, as a compose file. Compose is not shell-specific. */
-export function dockerCompose({ release, key, apiUrl, setupId, docker }) {
+export function dockerCompose({ release, key, apiUrl, setupId, docker, registered = false }) {
   return [
     'services:',
     '  yuktiops-agent:',
@@ -212,7 +236,7 @@ export function dockerCompose({ release, key, apiUrl, setupId, docker }) {
         ]
       : []),
     '    environment:',
-    `      YUKTIOPS_API_KEY: ${key || 'YOUR_API_KEY'}`,
+    ...(registered ? [] : [`      YUKTIOPS_API_KEY: ${key || 'YOUR_API_KEY'}`]),
     ...(setupId ? [`      YUKTIOPS_SETUP_ID: ${setupId}`] : []),
     '      HOST_ROOT: /host',
     ...(isLocalApi(apiUrl) ? [`      YUKTIOPS_API_URL: ${apiUrl}`] : []),

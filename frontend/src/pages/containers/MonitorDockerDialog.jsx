@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, CircleCheck } from 'lucide-react';
 import { toast } from 'sonner';
-import { CopyField, FormField, notify } from '@/components/app';
+import { FormField, notify } from '@/components/app';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,13 +25,28 @@ import { api } from '@/lib/api';
 import { useApi } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import Command from '../add-server/Command';
-import { DockerPlatformPicker } from '../add-server/DockerPanel';
+import { Choice, DeniedHelp, DockerPlatformPicker } from '../add-server/DockerPanel';
 import KeyPanel from '../add-server/KeyPanel';
+import NotWorking from '../add-server/NotWorking';
 import StepWait from '../add-server/StepWait';
 import { getReleases } from '../add-server/api';
-import { KEY_PATTERN, dockerRun } from '../add-server/model';
+import {
+  DOCKER_DENIED_HELP,
+  KEY_PATTERN,
+  composeUp,
+  dockerCompose,
+  dockerRecreate,
+  dockerRun,
+} from '../add-server/model';
 
 const TITLES = ['Where is Docker running?', 'Copy the command', 'Waiting for your containers'];
+
+const useReleases = () =>
+  useQuery({
+    queryKey: ['add-server', 'releases', 'docker-dialog'],
+    queryFn: getReleases,
+    staleTime: 5 * 60 * 1000,
+  });
 
 /** Make a freshly registered host a "Docker host" with the containers collector on. */
 async function markDockerHost(serverId) {
@@ -59,25 +74,22 @@ function NewHost({ onClose }) {
   const [shell, setShell] = useState('powershell');
   const [keyValue, setKeyValue] = useState('');
   const [openedAt] = useState(() => new Date().toISOString());
-  const releases = useQuery({
-    queryKey: ['add-server', 'releases', 'docker-dialog'],
-    queryFn: getReleases,
-    staleTime: 5 * 60 * 1000,
-  });
+  const releases = useReleases();
   const mark = useMutation({
     mutationFn: markDockerHost,
     onSuccess: () => client.invalidateQueries(),
     onError: (e) => toast.error(e.message),
   });
   const ready = KEY_PATTERN.test(keyValue);
-  const command = dockerRun({
+  const options = {
     release: releases.data,
     key: keyValue,
     apiUrl: apiPublicUrl || '',
     docker: true,
     platform,
     shell,
-  });
+  };
+  const command = dockerRun(options);
 
   return (
     <div className="space-y-5">
@@ -101,10 +113,18 @@ function NewHost({ onClose }) {
             </p>
           )}
           <p className="text-sm text-muted-foreground">
-            Run this where Docker runs. It starts the agent with the containers collector already
-            on.
+            Copy this whole block, paste it into {pasteInto(platform, shell)} and press Enter.
+            Nothing else to set up.
           </p>
           <Command code={command} label="docker run command" />
+          <NotWorking>
+            <p>
+              <span className="font-medium">It says the name is already in use?</span> Run this,
+              then paste the block above again.
+            </p>
+            <Command code="docker rm -f yuktiops-agent" label="remove old agent command" />
+            <DeniedHelp command={dockerRun({ ...options, image: DOCKER_DENIED_HELP.image })} />
+          </NotWorking>
         </div>
       )}
       {step === 2 && (
@@ -207,52 +227,104 @@ function ExistingServer() {
           />
         </div>
       )}
-      {id && settings && on && <PermissionHelp />}
+      {id && settings && on && (
+        <PermissionHelp
+          key={id}
+          defaultType={detail.data.kind === 'docker-host' ? 'docker' : 'package'}
+        />
+      )}
     </div>
   );
 }
 
-const SOCKET_FLAG = '-v /var/run/docker.sock:/var/run/docker.sock:ro --group-add 0';
+const INSTALL_TYPES = [
+  { id: 'package', label: 'With the Linux install command' },
+  { id: 'docker', label: 'As a Docker container' },
+];
 
-/** If containers do not appear: the fix depends on how the agent runs, not on the operating system you type in. */
-function PermissionHelp() {
-  const [how, setHow] = useState('package');
+const PACKAGE_COMMAND =
+  'sudo usermod -aG docker yuktiops && sudo systemctl restart yuktiops-agent';
+
+/** Where to paste the command, in the words used on that computer. */
+function pasteInto(platform, shell) {
+  if (platform === 'linux') return 'a terminal on your Linux server';
+  if (platform === 'mac') return 'Terminal on your Mac';
+  return shell === 'gitbash' ? 'Git Bash' : 'PowerShell';
+}
+
+/** Give a connected agent access to Docker: one block to copy, by how the agent was installed. */
+function PermissionHelp({ defaultType }) {
+  const { apiPublicUrl } = useSession();
+  const releases = useReleases();
+  const [type, setType] = useState(defaultType);
+  const [platform, setPlatform] = useState('linux');
+  const [shell, setShell] = useState('powershell');
+  const common = { release: releases.data, apiUrl: apiPublicUrl || '', platform, shell };
   return (
-    <div className="space-y-3 text-sm text-muted-foreground">
-      <p>
-        The agent needs permission to talk to Docker. If containers do not appear, pick how the
-        agent runs on that server:
+    <div className="space-y-3 text-sm">
+      <p className="text-muted-foreground">
+        Containers should show up within a minute. If they do not, the agent needs access to Docker.
+        You only do this once.
       </p>
-      <div role="group" aria-label="How the agent runs" className="flex flex-wrap gap-2">
-        <Button size="sm" variant={how === 'package' ? 'default' : 'outline'} aria-pressed={how === 'package'} onClick={() => setHow('package')}>
-          Linux install (script, .deb, .rpm)
-        </Button>
-        <Button size="sm" variant={how === 'docker' ? 'default' : 'outline'} aria-pressed={how === 'docker'} onClick={() => setHow('docker')}>
-          Docker container (Linux, Windows, Mac)
-        </Button>
-      </div>
-      {how === 'package' ? (
+      <p className="font-medium">How did you install the agent on this server?</p>
+      <Choice
+        label="How did you install the agent?"
+        value={type}
+        onChange={setType}
+        options={INSTALL_TYPES}
+      />
+      {type === 'package' ? (
         <>
-          <p>Run this on that Linux server (it lets the agent's own user read the Docker socket):</p>
-          <CopyField value="sudo usermod -aG docker yuktiops && sudo systemctl restart yuktiops-agent" label="permission command" />
+          <p>Copy this, paste it into a terminal on that server and press Enter.</p>
+          <Command code={PACKAGE_COMMAND} label="command that gives access to Docker" />
+          <NotWorking>
+            <p>Check what the agent says is wrong. Run this on the same server:</p>
+            <Command code="sudo yuktiops-agent doctor" label="check command" />
+          </NotWorking>
         </>
       ) : (
         <>
+          <DockerPlatformPicker
+            platform={platform}
+            onPlatform={setPlatform}
+            shell={shell}
+            onShell={setShell}
+          />
           <p>
-            In a container there is no <code>yuktiops</code> user to change. Check that the container was started
-            with the Docker socket, then check the agent:
+            Copy this whole block, paste it into {pasteInto(platform, shell)} and press Enter. It
+            replaces the agent with one that can see your containers. Your server and its history
+            stay, and you do not need an API key.
           </p>
-          <p>
-            The agent in the container is not root, and the Docker socket belongs to root. Both flags are needed. On a
-            Linux server use <code>--group-add $(stat -c '%g' /var/run/docker.sock)</code> instead of{' '}
-            <code>--group-add 0</code>.
-          </p>
-          <CopyField value={SOCKET_FLAG} label="flags the docker run command needs" />
-          <CopyField value="docker exec yuktiops-agent yuktiops-agent doctor" label="check command" />
-          <p>
-            Missing the flag? Remove the container (<code>docker rm -f yuktiops-agent</code>) and run the command from
-            <strong> Add a Docker host</strong> again. It includes the flag for PowerShell, Command Prompt, bash and macOS.
-          </p>
+          <Command code={dockerRecreate(common)} label="commands that replace the agent" />
+          <NotWorking>
+            <p>Check what the agent says is wrong:</p>
+            <Command
+              code="docker exec yuktiops-agent yuktiops-agent doctor"
+              label="check command"
+            />
+            <DeniedHelp
+              command={dockerRecreate({ ...common, image: DOCKER_DENIED_HELP.image })}
+            />
+            <p className="font-medium">
+              Installed with Docker Compose, or the check says &quot;not registered&quot;?
+            </p>
+            <p>
+              Replace the text in your compose.yaml with this, then run the second block in the same
+              folder.
+            </p>
+            <Command
+              code={dockerCompose({ ...common, docker: true, registered: true })}
+              label="compose file"
+            />
+            <Command
+              code={`docker rm -f yuktiops-agent\n${composeUp(platform)}`}
+              label="compose start commands"
+            />
+            <p>
+              Still not registered? Choose <strong>Add a Docker host</strong> at the top and follow
+              the steps.
+            </p>
+          </NotWorking>
         </>
       )}
     </div>

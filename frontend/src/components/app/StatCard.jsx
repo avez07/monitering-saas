@@ -6,7 +6,7 @@ const TONES = {
   success: 'hsl(var(--success))',
   warning: 'hsl(var(--warning))',
   danger: 'hsl(var(--destructive))',
-  info: 'hsl(var(--chart-4))',
+  info: 'hsl(var(--chart-5))',
 };
 
 /**

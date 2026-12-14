@@ -68,7 +68,7 @@ export default function Login() {
           Forgot your password?
         </Link>
       </form>
-      <p className="mt-6 text-base text-muted-foreground">
+      <p className="mt-6 text-sm text-muted-foreground">
         New to YuktiOps?{' '}
         <Link to="/register" className="font-medium text-foreground underline underline-offset-4">
           Create an account

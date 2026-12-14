@@ -66,9 +66,9 @@ export function LockedPreview() {
           <span className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
             <Lock className="size-5" aria-hidden="true" />
           </span>
-          <h2 className="text-lg font-semibold">Advanced dashboards are on Pro and Business</h2>
+          <h2 className="text-lg font-semibold">The advanced dashboard is on Pro and Business</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            See the full Node Exporter view of every Linux host: per-core CPU, memory internals, disk I/O, network,
+            See every Linux server in detail: per-core CPU, memory internals, disk I/O, network,
             sockets and containers, with 30 days of history.
           </p>
           <Button asChild className="mt-5">

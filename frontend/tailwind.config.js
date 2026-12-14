@@ -50,6 +50,7 @@ export default {
         },
         success: 'hsl(var(--success))',
         warning: 'hsl(var(--warning))',
+        highlight: 'hsl(var(--highlight))', // decorative only, never for text
         chart: {
           1: 'hsl(var(--chart-1))',
           2: 'hsl(var(--chart-2))',

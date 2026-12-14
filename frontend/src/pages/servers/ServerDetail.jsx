@@ -84,7 +84,7 @@ export default function ServerDetail() {
           )}
         </NavLink>
         <NavLink to={`/servers/${id}/advanced`} className={tabClass}>
-          Advanced
+          Advanced dashboard
         </NavLink>
         <NavLink to={`/servers/${id}/settings`} className={tabClass}>
           Settings
