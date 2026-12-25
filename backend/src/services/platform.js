@@ -231,6 +231,7 @@ export async function listOrgs(store, filters) {
       members: o._count.members,
       servers: servers.get(o.id) ?? 0,
       owner: o.members[0]?.user ?? null,
+      attribution: o.settings?.attribution ?? null,
     })),
   };
 }

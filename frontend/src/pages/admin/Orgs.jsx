@@ -51,6 +51,21 @@ const COLUMNS = [
         formatDate(o.periodEnd)
       ),
   },
+  {
+    key: 'source',
+    header: 'Signup source',
+    cell: (o) => {
+      const a = o.attribution;
+      if (!a) return <span className="text-muted-foreground">Not recorded</span>;
+      const detail = [a.utm_campaign, a.cta_plan && `${a.cta_plan} button`].filter(Boolean);
+      return (
+        <div className="max-w-[14rem]">
+          <p className="truncate font-medium">{a.utm_source ?? '-'}</p>
+          <p className="truncate text-xs text-muted-foreground">{detail.join(' · ')}</p>
+        </div>
+      );
+    },
+  },
   { key: 'createdAt', header: 'Created', cell: (o) => formatDate(o.createdAt) },
 ];
 

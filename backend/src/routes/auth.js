@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { assert } from '../lib/errors.js';
 import { hashPassword, verifyPassword, burnPasswordCheck } from '../lib/crypto.js';
 import { defaultSettings, newConfigId } from '../services/agent-config.js';
+import { cleanAttribution } from '../services/attribution.js';
 import { sendVerification } from './account.js';
 import { createDefaultRules } from '../services/alerting.js';
 import {
@@ -62,6 +63,7 @@ export function authRoutes(store, limits) {
         email,
         password: z.string().min(10).max(128),
         organization: z.string().trim().min(2).max(80),
+        attribution: z.unknown().optional(),
       })
       .parse(req.body);
     assert(
@@ -69,6 +71,7 @@ export function authRoutes(store, limits) {
       409,
       'This email is already registered.',
     );
+    const attribution = cleanAttribution(input.attribution);
     const user = await store.transaction(async (tx) => {
       const user = await tx.create('user', {
         name: input.name,
@@ -78,7 +81,7 @@ export function authRoutes(store, limits) {
       const org = await tx.create('organization', {
         name: input.organization,
         slug: `${input.organization.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${user.id.slice(0, 6)}`,
-        settings: {},
+        settings: attribution ? { attribution } : {},
       });
       await tx.create('organizationMember', {
         orgId: org.id,

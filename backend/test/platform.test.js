@@ -304,3 +304,40 @@ test('MRR: plan price per month, annual at 10/12, plus extra servers', () => {
     0,
   );
 });
+
+test('signup campaign tags are cleaned, saved and shown to staff', async () => {
+  const admin = await staff();
+  const signup = async (email, attribution) => {
+    const client = browser(app);
+    const res = await client
+      .post('/api/auth/register')
+      .send({ name: 'Tagged', email, password: PASSWORD, organization: 'Tagged Co', attribution });
+    assert.equal(res.status, 201, res.text);
+    const id = (await client.get('/api/bootstrap')).body.organization.id;
+    return { client, id };
+  };
+  const tagged = await signup('tagged@example.com', {
+    utm_source: 'yuktiops.com',
+    cta_plan: 'pro',
+    landing_page: '/pricing',
+    extra: 'dropped',
+    utm_medium: ['not text'],
+    utm_term: 'x'.repeat(500),
+  });
+  const expected = { utm_source: 'yuktiops.com', utm_term: 'x'.repeat(200), landing_page: '/pricing', cta_plan: 'pro' };
+  const detail = await admin.client.get(`/api/platform/orgs/${tagged.id}`);
+  assert.deepEqual(detail.body.organization.settings.attribution, expected);
+  const list = await admin.client.get('/api/platform/orgs');
+  assert.deepEqual(list.body.items.find((o) => o.id === tagged.id).attribution, expected);
+  // Saving other settings must not remove it.
+  const saved = await tagged.client.patch('/api/settings').send({ settings: { timezone: 'Asia/Kolkata' } });
+  assert.equal(saved.status, 200, saved.text);
+  const org = await store.find('organization', { id: tagged.id });
+  assert.deepEqual(org.settings.attribution, expected);
+
+  // A local file path or junk never blocks the signup and is not saved.
+  const junk = await signup('junk@example.com', { landing_page: '/C:/Users/someone/index.html' });
+  assert.deepEqual((await store.find('organization', { id: junk.id })).settings, {});
+  const odd = await signup('odd@example.com', 'nonsense');
+  assert.deepEqual((await store.find('organization', { id: odd.id })).settings, {});
+});

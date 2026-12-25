@@ -356,6 +356,45 @@ function Fact({ label, children }) {
   );
 }
 
+const SOURCE_FIELDS = [
+  ['utm_source', 'Source'],
+  ['utm_medium', 'Medium'],
+  ['utm_campaign', 'Campaign'],
+  ['utm_content', 'Content'],
+  ['utm_term', 'Search term'],
+  ['landing_page', 'First page visited'],
+  ['cta_placement', 'Button location'],
+  ['cta_plan', 'Plan clicked'],
+];
+
+/** The campaign tags saved at signup. */
+function SignupSource({ attribution }) {
+  const rows = SOURCE_FIELDS.filter(([key]) => attribution?.[key]);
+  return (
+    <Card className="lg:col-span-2">
+      <CardHeader>
+        <CardTitle className="text-base">Signup source</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {rows.length ? (
+          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {rows.map(([key, label]) => (
+              <Fact key={key} label={label}>
+                <span className="break-all">{attribution[key]}</span>
+              </Fact>
+            ))}
+          </dl>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Not recorded. The signup link had no campaign tags, or the account is older than this
+            feature.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function UsageRow({ label, used, limit }) {
   const pct = limit ? Math.min(100, (used / limit) * 100) : 0;
   const over = limit !== null && used > limit;
@@ -446,6 +485,7 @@ function Summary({ data }) {
           )}
         </CardContent>
       </Card>
+      <SignupSource attribution={org.settings?.attribution} />
     </div>
   );
 }

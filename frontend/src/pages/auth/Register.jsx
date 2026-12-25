@@ -14,6 +14,8 @@ export default function Register() {
   const navigate = useNavigate();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Campaign tags on the link from the website (utm_*, cta_*); the server keeps the ones it knows.
+  const [attribution] = useState(() => Object.fromEntries(new URLSearchParams(window.location.search)));
 
   async function submit(event) {
     event.preventDefault();
@@ -21,7 +23,7 @@ export default function Register() {
     setError('');
     try {
       const body = Object.fromEntries(new FormData(event.currentTarget));
-      await api('/auth/register', { method: 'POST', body });
+      await api('/auth/register', { method: 'POST', body: { ...body, attribution } });
       signedIn();
       navigate('/', { replace: true });
     } catch (failure) {
