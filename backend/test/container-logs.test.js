@@ -1,4 +1,5 @@
-import { cleanLogLine } from '../src/services/containers.js';
+import { flattenLogs } from '../src/services/otel-transform.js';
+import { cleanLogLine } from '../src/services/otel-transform.js';
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -188,4 +189,20 @@ test('terminal colour codes are removed from log lines, other text is kept', () 
   const esc = String.fromCharCode(27);
   assert.equal(cleanLogLine(`${esc}[0mGET /metrics ${esc}[32m200${esc}[0m 3.229 ms - -${esc}[0m`), 'GET /metrics 200 3.229 ms - -');
   assert.equal(cleanLogLine('[INFO] list[0m] stays'), '[INFO] list[0m] stays');
+});
+
+test('arriving log lines lose colour codes and get a level read from the text', () => {
+  const esc = '\u001b';
+  const traefik = `${esc}[90m2026-12-25T10:53:50Z${esc}[0m ${esc}[31mERR${esc}[0m ${esc}[1mError while handling TCP connection${esc}[0m`;
+  const { rows } = flattenLogs({
+    resourceLogs: [{ scopeLogs: [{ logRecords: [
+      { body: { stringValue: traefik } },
+      { body: { stringValue: 'level=warn msg="slow"' } },
+      { body: { stringValue: 'no level here, just an error word' } },
+      { body: { stringValue: 'ERR but the sender said info' }, severityNumber: 9 },
+    ] }] }],
+  });
+  assert.equal(rows[0].Body, '2026-12-25T10:53:50Z ERR Error while handling TCP connection');
+  assert.deepEqual(rows.map((r) => r.SeverityNumber), [17, 13, 0, 9]);
+  assert.equal(rows[0].SeverityText, 'ERROR');
 });

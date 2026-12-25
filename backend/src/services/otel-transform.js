@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util';
 /**
  * OTLP request objects (from otel-proto `decodeRequest`) -> flat ClickHouse rows shaped like the official
  * OTel Collector ClickHouse exporter, without OrgId/ExpireAt/IngestSeq (the worker adds those).
@@ -129,6 +130,26 @@ export const levelOfSeverityNumber = (n) => (n >= 1 ? Math.min(6, Math.floor((n 
 export const SEVERITY_LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
 export const SEVERITY_MIN_NUMBER = Object.fromEntries(SEVERITY_LEVELS.map((name, i) => [name, i * 4 + 1]));
 
+/** Removes terminal colour and cursor codes, which many apps write into their logs. */
+export const cleanLogLine = (line) => stripVTControlCharacters(String(line ?? ''));
+
+const LEVEL_WORDS = {
+  trace: 1, trc: 1, debug: 5, dbg: 5, info: 9, inf: 9, notice: 9, warn: 13, warning: 13, wrn: 13,
+  error: 17, err: 17, crit: 21, critical: 21, fatal: 21, ftl: 21, panic: 21, pnc: 21,
+};
+/**
+ * Severity number read from a line that came without one: `level=error`, `"level":"error"`, `[error]`
+ * or an upper-case word such as ERR near the start. 0 when the line does not say.
+ */
+export function severityFromLine(line) {
+  const head = String(line ?? '').slice(0, 300);
+  const match =
+    /\b(?:level|lvl|severity)"?\s*[=:]\s*"?([a-z]+)/i.exec(head) ??
+    /\[(trace|debug|info|notice|warn|warning|error|crit|fatal|panic)\]/i.exec(head) ??
+    /\b(TRC|TRACE|DBG|DEBUG|INF|INFO|NOTICE|WRN|WARN|WARNING|ERR|ERROR|CRIT|CRITICAL|FTL|FATAL|PNC|PANIC)\b/.exec(head.slice(0, 80));
+  return (match && LEVEL_WORDS[match[1].toLowerCase()]) || 0;
+}
+
 export function flattenLogs(request, { proto = false, receivedAt = Date.now() } = {}) {
   const rows = [];
   let rejected = 0;
@@ -137,7 +158,8 @@ export function flattenLogs(request, { proto = false, receivedAt = Date.now() } 
     const service = serviceOf(resourceAttributes);
     for (const sl of rl.scopeLogs ?? []) {
       for (const record of sl.logRecords ?? []) {
-        const number = Math.max(0, Math.min(24, enumNumber(record.severityNumber, {})));
+        const body = cleanLogLine(stringOf(record.body));
+        const number = Math.max(0, Math.min(24, enumNumber(record.severityNumber, {}))) || severityFromLine(body);
         const time = nanosToDateTime(record.timeUnixNano) ?? nanosToDateTime(record.observedTimeUnixNano) ?? dateTimeFromMs(receivedAt);
         if (!time) {
           rejected++;
@@ -151,7 +173,7 @@ export function flattenLogs(request, { proto = false, receivedAt = Date.now() } 
           SeverityText: (record.severityText || SEVERITY_TEXT[levelOfSeverityNumber(number)] || '').slice(0, 32),
           SeverityNumber: number,
           ServiceName: service,
-          Body: stringOf(record.body),
+          Body: body,
           ResourceAttributes: resourceAttributes,
           LogAttributes: attributesOf(record.attributes),
         });

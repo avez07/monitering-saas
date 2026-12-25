@@ -1,4 +1,3 @@
-import { stripVTControlCharacters } from 'node:util';
 import { assert, HttpError } from '../lib/errors.js';
 import { entitlements } from './limits.js';
 import { retentionCutoff } from './metrics.js';
@@ -6,7 +5,7 @@ import { liveServers, requireServer, saveAgentSettings } from './servers.js';
 import { agentSettingsSchema, configForAgent } from './agent-config.js';
 import { select, tables } from '../lib/clickhouse.js';
 import { retentionDays } from './otel-usage.js';
-import { SEVERITY_LEVELS, levelOfSeverityNumber } from './otel-transform.js';
+import { SEVERITY_LEVELS, levelOfSeverityNumber, cleanLogLine, severityFromLine } from './otel-transform.js';
 import { registerMetricSource } from './alert-metrics.js';
 
 export const MISSING_AFTER_MS = 5 * 60000; // a container absent this long (while the server reports) is "removed"
@@ -407,14 +406,11 @@ export async function containerLogs(store, row, { since, until, q, level, stream
   const items = rows.map((r) => ({
     time: nanosToIso(r.ns),
     stream: r.stream || '',
-    level: levelOf(r.severityText, r.severityNumber),
+    level: levelOf(r.severityText, r.severityNumber || severityFromLine(cleanLogLine(r.body))),
     message: cleanLogLine(r.body),
   }));
   return { items, nextSince: items.length ? items.at(-1).time : (since ?? nanosToIso(BigInt(now) * 1000000n)) };
 }
-
-/** Removes terminal colour and cursor codes, which many apps write into their logs. */
-export const cleanLogLine = (line) => stripVTControlCharacters(String(line ?? ''));
 
 /** Whether the agent's settings collect this container's logs. */
 export function collectsLogs(settings, name) {
@@ -485,3 +481,4 @@ registerMetricSource('container_stopped', {
     };
   },
 });
+

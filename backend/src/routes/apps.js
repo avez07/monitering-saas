@@ -7,7 +7,7 @@ import { entitlements } from '../services/limits.js';
 import { select, tables } from '../lib/clickhouse.js';
 import { redactionSchema } from '../services/otel-redact.js';
 import { samplingSchema, normalizeSampling } from '../services/otel-sampling.js';
-import { SEVERITY_LEVELS, SEVERITY_MIN_NUMBER, levelOfSeverityNumber } from '../services/otel-transform.js';
+import { SEVERITY_LEVELS, SEVERITY_MIN_NUMBER, levelOfSeverityNumber, cleanLogLine, severityFromLine } from '../services/otel-transform.js';
 import { readUsage, quotaBytes, storageLimitBytes, retentionDays, PLAN_RETENTION_DAYS } from '../services/otel-usage.js';
 import { listTelemetryKeys, readSeen } from '../services/otel-auth.js';
 import { clearOtelSettingsCache } from '../queues/otel.js';
@@ -348,18 +348,23 @@ export function appsRoutes(store) {
   });
 
   // ------------------------------------------------------------------------------------- trace by id
-  const logOut = (r) => ({
-    id: String(r.seq),
-    timestamp: isoFromNs(r.ns),
-    severity: SEVERITY_LEVELS[levelOfSeverityNumber(Number(r.severityNumber)) - 1] ?? 'info',
-    severityNumber: Number(r.severityNumber),
-    service: r.service,
-    body: r.body,
-    traceId: r.traceId || null,
-    spanId: r.spanId || null,
-    attributes: r.attributes,
-    resourceAttributes: r.resourceAttributes,
-  });
+  const logOut = (r) => {
+    // Lines stored before colour codes were removed on arrival are cleaned here.
+    const body = cleanLogLine(r.body);
+    const number = Number(r.severityNumber) || severityFromLine(body);
+    return {
+      id: String(r.seq),
+      timestamp: isoFromNs(r.ns),
+      severity: SEVERITY_LEVELS[levelOfSeverityNumber(number) - 1] ?? 'info',
+      severityNumber: number,
+      service: r.service,
+      body,
+      traceId: r.traceId || null,
+      spanId: r.spanId || null,
+      attributes: r.attributes,
+      resourceAttributes: r.resourceAttributes,
+    };
+  };
   const LOG_COLUMNS = `toString(toUnixTimestamp64Nano(Timestamp)) AS ns, IngestSeq AS seq, SeverityNumber AS severityNumber, ServiceName AS service,
         Body AS body, TraceId AS traceId, SpanId AS spanId, LogAttributes AS attributes, ResourceAttributes AS resourceAttributes`;
 
