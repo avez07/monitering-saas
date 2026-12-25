@@ -9,7 +9,8 @@ const cols = [
 <footer class="border-t bg-muted/40">
   <div class="wrap grid gap-8 py-12 sm:grid-cols-2 lg:grid-cols-4">
     <div>
-      <p class="text-lg font-bold">YuktiOps</p>
+      <img src="/logo-light.png" alt="YuktiOps" width="800" height="128" class="h-6 w-auto dark:hidden" />
+      <img src="/logo-dark.png" alt="YuktiOps" width="800" height="128" class="h-6 w-auto hidden dark:block" />
       <p class="mt-2 max-w-xs text-sm text-muted-foreground">Simple, affordable server monitoring for small teams on a VPS or shared hosting.</p>
       <p class="mt-3 text-sm"><a class="underline underline-offset-4" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
     </div>

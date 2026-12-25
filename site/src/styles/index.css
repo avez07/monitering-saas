@@ -3,14 +3,9 @@
  *
  * FORMAT (Tailwind v3 / tweakcn "Tailwind v3" export): colour variables hold a bare HSL triplet,
  * for example `--primary: 0 0% 9%;`. tailwind.config.js wraps them as `hsl(var(--primary))`.
- * (Site copy.) frontend/src/index.css holds the identical blocks. To restyle the whole app, paste your tweakcn export over the `:root` and `.dark` blocks below
- * (keep the `@layer base` wrapper and the variable names). Nothing else in the code base needs
- * to change. If an export uses full colour values (`hsl(...)` or hex), wrap them in tailwind.config.js
- * with `var(--x)` instead of `hsl(var(--x))`.
- *
- * PLACEHOLDER: the values below are the stock shadcn "neutral" palette, not a custom design.
+ * (Site copy.) The :root and .dark blocks are the same as frontend/src/index.css: change both together.
  */
-@import '@fontsource-variable/inter';
+@import '@fontsource-variable/plus-jakarta-sans';
 
 @tailwind base;
 @tailwind components;
@@ -18,85 +13,104 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 0 0% 3.9%;
+    --background: 210 40% 98%;
+    --foreground: 219 60% 13%;
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 3.9%;
+    --card-foreground: 219 60% 13%;
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 3.9%;
-    --primary: 0 0% 9%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 0 0% 96.1%;
-    --secondary-foreground: 0 0% 9%;
-    --muted: 0 0% 96.1%;
-    --muted-foreground: 0 0% 40%;
-    --accent: 0 0% 96.1%;
-    --accent-foreground: 0 0% 9%;
-    --destructive: 0 72% 45%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 89.8%;
-    --input: 0 0% 89.8%;
-    --ring: 0 0% 3.9%;
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-    --radius: 0.5rem;
-    --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-    --font-serif: ui-serif, Georgia, serif;
+    --popover-foreground: 219 60% 13%;
+    --primary: 217 90% 36%;
+    --primary-foreground: 0 0% 100%;
+    /* Main action buttons: one solid colour (the navy of "Yukti" in the logo) with white text. Change it here. */
+    --button: 219 92% 24%;
+    --secondary: 214 70% 94%;
+    --secondary-foreground: 218 85% 28%;
+    --muted: 213 35% 95%;
+    --muted-foreground: 218 16% 40%;
+    --accent: 214 85% 95%;
+    --accent-foreground: 218 85% 28%;
+    --destructive: 4.2 76.5% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 150 90.6% 25.1%;
+    --warning: 36.1 100% 27.1%;
+    --highlight: 44 100% 55.1%;
+    --border: 214 32% 90%;
+    --input: 214 28% 82%;
+    --ring: 217 90% 36%;
+    --chart-1: 217 90% 36%;
+    --chart-2: 150 90.6% 25.1%;
+    --chart-3: 264 45.1% 50%;
+    --chart-4: 36.1 100% 27.1%;
+    --chart-5: 189.2 84.2% 27.3%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 218 30% 24%;
+    --sidebar-primary: 217 90% 36%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 214 85% 95%;
+    --sidebar-accent-foreground: 218 85% 28%;
+    --sidebar-border: 214 32% 90%;
+    --sidebar-ring: 217 90% 36%;
+    --radius: 0.875rem;
+    --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+    --font-serif: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-    --shadow-2xs: 0 1px 2px 0 hsl(0 0% 0% / 0.05);
-    --shadow-xs: 0 1px 2px 0 hsl(0 0% 0% / 0.05);
-    --shadow-sm: 0 1px 3px 0 hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
-    --shadow: 0 1px 3px 0 hsl(0 0% 0% / 0.1), 0 1px 2px -1px hsl(0 0% 0% / 0.1);
-    --shadow-md: 0 4px 6px -1px hsl(0 0% 0% / 0.1), 0 2px 4px -2px hsl(0 0% 0% / 0.1);
-    --shadow-lg: 0 10px 15px -3px hsl(0 0% 0% / 0.1), 0 4px 6px -4px hsl(0 0% 0% / 0.1);
-    --shadow-xl: 0 20px 25px -5px hsl(0 0% 0% / 0.1), 0 8px 10px -6px hsl(0 0% 0% / 0.1);
-    --shadow-2xl: 0 25px 50px -12px hsl(0 0% 0% / 0.25);
+    --shadow-2xs: 0 1px 1px hsl(217 60% 20% / 0.04);
+    --shadow-xs: 0 1px 2px hsl(217 60% 20% / 0.05);
+    --shadow-sm: 0 1px 2px hsl(217 60% 20% / 0.05), 0 2px 8px -2px hsl(217 60% 20% / 0.06);
+    --shadow: 0 1px 2px hsl(217 60% 20% / 0.05), 0 4px 14px -4px hsl(217 60% 20% / 0.08);
+    --shadow-md: 0 2px 4px hsl(217 60% 20% / 0.05), 0 8px 22px -6px hsl(217 60% 20% / 0.11);
+    --shadow-lg: 0 4px 8px hsl(217 60% 20% / 0.05), 0 16px 34px -8px hsl(217 60% 20% / 0.14);
+    --shadow-xl: 0 8px 16px hsl(217 60% 20% / 0.06), 0 24px 48px -12px hsl(217 60% 20% / 0.18);
+    --shadow-2xl: 0 24px 60px -12px hsl(217 60% 20% / 0.28);
+    --rail-width: 4.5rem;
+    --sidebar-width: 16rem;
+    --topbar-height: 3.5rem;
   }
 
   .dark {
-    --background: 0 0% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 7%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 7%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 0 0% 9%;
-    --secondary: 0 0% 14.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 14.9%;
-    --muted-foreground: 0 0% 64.9%;
-    --accent: 0 0% 14.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 72% 60%;
-    --destructive-foreground: 0 0% 9%;
-    --border: 0 0% 18%;
-    --input: 0 0% 18%;
-    --ring: 0 0% 83.1%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
-    --sidebar-background: 0 0% 6%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 0 0% 14.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 0 0% 16%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --background: 222 28% 8%;
+    --foreground: 214 40% 94%;
+    --card: 221 25% 12%;
+    --card-foreground: 214 40% 94%;
+    --popover: 221 24% 14%;
+    --popover-foreground: 214 40% 94%;
+    --primary: 214 100% 72%;
+    --primary-foreground: 222 40% 9%;
+    --secondary: 220 20% 20%;
+    --secondary-foreground: 218 75% 92.2%;
+    --muted: 221 20% 16%;
+    --muted-foreground: 217 18% 70%;
+    --accent: 218 32% 20%;
+    --accent-foreground: 218.8 58.6% 94.3%;
+    --destructive: 4.7 100% 75.1%;
+    --destructive-foreground: 220 55.1% 9.6%;
+    --success: 148.8 62.4% 49%;
+    --warning: 44 100% 55.1%;
+    --highlight: 44 100% 55.1%;
+    --border: 220 18% 21%;
+    --input: 220 18% 29%;
+    --ring: 214 100% 72%;
+    --chart-1: 214 100% 72%;
+    --chart-2: 148.8 62.4% 49%;
+    --chart-3: 256.4 100% 80.6%;
+    --chart-4: 44 100% 55.1%;
+    --chart-5: 187.3 72.5% 60%;
+    --sidebar-background: 222 27% 10%;
+    --sidebar-foreground: 215 24% 80%;
+    --sidebar-primary: 214 100% 72%;
+    --sidebar-primary-foreground: 220 55.1% 9.6%;
+    --sidebar-accent: 218 32% 18%;
+    --sidebar-accent-foreground: 218.8 58.6% 94.3%;
+    --sidebar-border: 220 18% 19%;
+    --sidebar-ring: 214 100% 72%;
+    --shadow-2xs: 0 1px 1px hsl(222 70% 2% / 0.3);
+    --shadow-xs: 0 1px 2px hsl(222 70% 2% / 0.3);
+    --shadow-sm: 0 1px 2px hsl(222 70% 2% / 0.3), 0 2px 8px -2px hsl(222 70% 2% / 0.3);
+    --shadow: 0 1px 2px hsl(222 70% 2% / 0.3), 0 4px 14px -4px hsl(222 70% 2% / 0.35);
+    --shadow-md: 0 4px 12px -2px hsl(222 70% 2% / 0.5);
+    --shadow-lg: 0 8px 24px -4px hsl(222 70% 2% / 0.6);
+    --shadow-xl: 0 16px 40px -8px hsl(222 70% 2% / 0.65);
+    --shadow-2xl: 0 24px 60px -12px hsl(222 70% 2% / 0.75);
   }
 
   * {
@@ -114,6 +128,12 @@
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }
+  h1, h2, h3 {
+    letter-spacing: -0.015em;
+  }
+  ::selection {
+    background: hsl(var(--primary) / 0.22);
+  }
   :focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
@@ -124,13 +144,13 @@
     @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md px-5 py-2.5 text-sm font-medium transition-colors;
   }
   .btn-primary {
-    @apply btn bg-primary text-primary-foreground shadow hover:bg-primary/90;
+    @apply btn bg-[hsl(var(--button))] font-semibold text-white shadow-sm hover:bg-[hsl(var(--button)/0.88)] hover:shadow-md;
   }
   .btn-outline {
     @apply btn border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground;
   }
   .card {
-    @apply rounded-lg border bg-card text-card-foreground shadow-sm;
+    @apply rounded-2xl border border-border/70 bg-card text-card-foreground shadow-sm;
   }
   .section {
     @apply py-16 sm:py-20;
@@ -176,7 +196,7 @@
     @apply my-1;
   }
   .prose-doc a {
-    @apply font-medium underline underline-offset-4 hover:text-muted-foreground;
+    @apply font-medium text-primary underline underline-offset-4 hover:text-foreground;
   }
   .prose-doc code {
     @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.875em];
