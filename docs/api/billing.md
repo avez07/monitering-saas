@@ -24,7 +24,7 @@ Money is always integer minor units (USD cents, INR paise). Plan state changes o
   "canManage": true
 }
 ```
-`providers.*.configured=false` means checkout returns 503; show "Payments are not available yet". INR total for a plan = `priceInrPaise` + 18 % GST (shown on the invoice). Annual price = 10 x monthly.
+`providers.*.configured=false` means checkout returns 503; show "Payments are not available yet". INR total for a plan = `priceInrPaise`, plus 18 % GST only when `GST_ENABLED=true` (set it once the company is GST registered; `gst.rate` is 0 until then). Annual price = 10 x monthly.
 `plans[].storageGb` is the monthly storage included in the plan (see Storage below).
 
 ## Storage (monthly limit and add-on packs)

@@ -64,6 +64,7 @@ const metricRows = (agentId) => store.client.serverMetric.findMany({ where: { ag
 
 test('the account API key is shown once, stored hashed, and can be regenerated and revoked', async () => {
   const owner = await register(app, 'Keys');
+  await upgrade(owner, 'starter');
   assert.deepEqual((await owner.client.get('/api/api-key')).body, { key: null });
   const created = await owner.client.post('/api/api-key');
   assert.equal(created.status, 201);
@@ -96,6 +97,7 @@ test('the account API key is shown once, stored hashed, and can be regenerated a
 
 test('regenerating or revoking the key leaves connected servers running unless asked to disconnect them', async () => {
   const owner = await register(app, 'Keep');
+  await upgrade(owner, 'starter');
   const key = await createKey(owner);
   const server = (await enroll(key, 1)).body;
   await owner.client.post('/api/api-key/regenerate');
@@ -138,15 +140,15 @@ test('one key registers several servers; the plan limit is enforced even for sim
   const results = await Promise.all([1, 2, 3].map((n) => enroll(key, n)));
   assert.deepEqual(
     results.map((r) => r.status).sort(),
-    [201, 201, 402],
-    'free plan includes 2 servers',
+    [201, 402, 402],
+    'free plan includes 1 server',
   );
-  assert.equal((await store.list('agent', { orgId: owner.orgId })).length, 2);
+  assert.equal((await store.list('agent', { orgId: owner.orgId })).length, 1);
   await upgrade(owner, 'starter');
   // Whichever install lost the race can now be retried; machines that already registered just reconnect.
   const retried = [];
   for (const n of [1, 2, 3, 4]) retried.push((await enroll(key, n)).status);
-  assert.deepEqual(retried.map((s) => s).sort(), [200, 200, 201, 201]);
+  assert.deepEqual(retried.map((s) => s).sort(), [200, 201, 201, 201]);
   const resources = (await store.list('monitoredResource', { orgId: owner.orgId })).filter(
     (r) => r.type === 'server',
   );
@@ -348,6 +350,7 @@ test('only the newest 50 events are kept for a server', async () => {
 
 test('a revoked, rotated or removed server is rejected immediately', async () => {
   const owner = await register(app, 'Cut');
+  await upgrade(owner, 'starter');
   const key = await createKey(owner);
   const one = (await enroll(key, 1)).body;
   const two = (await enroll(key, 2)).body;
@@ -378,6 +381,7 @@ test('a revoked, rotated or removed server is rejected immediately', async () =>
 
 test('setup profiles are created per organization, pulled by the agent, and validated', async () => {
   const owner = await register(app, 'Setup');
+  await upgrade(owner, 'starter');
   const key = await createKey(owner);
   const profiles = await owner.client.get('/api/agent-configs');
   assert.equal(profiles.body.length, 1);

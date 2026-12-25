@@ -39,6 +39,11 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  // Set to true only once the company is GST registered; until then no GST is added to prices or invoices.
+  GST_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
   // Our own GST registration, to pick CGST+SGST (same state) or IGST on invoices.
   COMPANY_GSTIN: z.string().default(''),
   COMPANY_STATE: z.string().default(''),

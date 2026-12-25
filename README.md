@@ -42,6 +42,7 @@ Advanced telemetry ([docs/api/advanced-telemetry.md](docs/api/advanced-telemetry
 
 ## Security basics
 
+- A sign-in lasts 1 day, then the user signs in again.
 - Sessions are random tokens in an httpOnly, SameSite cookie; only a hash is stored, and sessions can be revoked (logout, logout everywhere).
 - State-changing browser requests must come from the dashboard origin (CSRF protection).
 - Login is rate limited per IP and per account; `TRUST_PROXY` must match your reverse proxy.

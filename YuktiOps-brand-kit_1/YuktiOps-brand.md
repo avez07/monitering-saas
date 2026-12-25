@@ -77,6 +77,10 @@ A deep navy theme for monitoring screens and long or night shifts. Accents are l
 }
 ```
 
+### As used in the dashboard
+
+The app adjusts the table above to sit closer to the logo: main buttons are solid navy `#05286F` with white text, links and highlights use a brighter blue, there are no gradients, and the font is Plus Jakarta Sans. The exact values are in `frontend/src/index.css`.
+
 ### Usage rules
 
 - Do not use gold or bright green for small text on white.

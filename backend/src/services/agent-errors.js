@@ -70,7 +70,7 @@ export const CATALOG = {
   plan_limit: entry(
     'error',
     "You've reached your plan's server limit",
-    'Your plan allows a fixed number of servers (the Free plan allows 2). This server could not be added.',
+    'Your plan allows a fixed number of servers (the Free plan allows 1). This server could not be added.',
     'Upgrade your plan or remove a server you no longer need, then restart the agent.',
     [restart],
   ),

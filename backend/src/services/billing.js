@@ -1,7 +1,7 @@
 import { assert, HttpError } from '../lib/errors.js';
 import { planLimit } from './limits.js';
 import { sendMail } from './mail.js';
-import { computeGst } from './billing-tax.js';
+import { computeGst, planSubtotal, gstRate } from './billing-tax.js';
 import { getProviders } from './billing-providers/index.js';
 import { onPlanChanged } from './agent-config.js';
 import { dropLapsedStorage, resetStorageIfFree } from './storage.js';
@@ -27,7 +27,7 @@ export const billingProvider = {
     const mult = interval === 'annual' ? 10 : 1;
     const base = { orgId, number: `MOCK-${Date.now()}`, status: 'simulated', provider: 'mock', periodStart: new Date(), periodEnd };
     if (currency === 'USD') return store.create('invoice', { ...base, amount: plan.priceUsdCents * mult, currency: 'USD' });
-    // INR is the default: 18% GST on top, split into CGST+SGST or IGST by the customer's state.
+    // INR is the default: GST on top (only when GST_ENABLED), split into CGST+SGST or IGST by the customer's state.
     const profile = await store.find('billingProfile', { orgId });
     const gst = computeGst(plan.priceInrPaise * mult, profile || {});
     return store.create('invoice', {
@@ -349,10 +349,78 @@ export async function processProviderEvent(db, event) {
   }
 }
 
+// ---------------------------------------------------------------- Razorpay orders (prepaid period)
+
+/** What an INR plan costs for one period, GST included. Always computed here, never taken from the browser. */
+export const razorpayOrderTotals = (plan, interval, profile) =>
+  computeGst(planSubtotal(plan, 'INR', interval), profile || {});
+
+/**
+ * A paid Razorpay order -> plan active for one period (30 days, or 365 for annual). Safe to call from both the
+ * browser's verify step and the `order.paid` webhook: event ids are per order, so the second call is a replay.
+ * Returns false for an order that did not come from our checkout.
+ */
+export async function applyRazorpayOrderPayment(db, { order, payment }) {
+  const notes = order?.notes || {};
+  if (!notes.orgId || !notes.planId) return false;
+  const interval = notes.interval === 'annual' ? 'annual' : 'monthly';
+  const now = new Date();
+  const periodEnd = new Date(now.getTime() + (interval === 'annual' ? 365 : 30) * DAY);
+  const total = order.amount;
+  const subtotal = Number(notes.subtotal) || Math.round(total / (1 + gstRate()));
+  const base = {
+    provider: 'razorpay',
+    orgId: notes.orgId,
+    planId: notes.planId,
+    interval,
+    currency: 'INR',
+    createdAt: new Date((payment?.created_at || Math.floor(now.getTime() / 1000)) * 1000),
+    periodEnd,
+  };
+  await processProviderEvent(db, {
+    ...base,
+    type: 'checkout.completed',
+    eventId: `order:${order.id}`,
+    cancelAtPeriodEnd: true, // prepaid: it ends on periodEnd unless the owner pays again
+  });
+  await processProviderEvent(db, {
+    ...base,
+    type: 'invoice.paid',
+    eventId: `order-invoice:${order.id}`,
+    invoice: {
+      number: `RZP-${payment.id}`,
+      total,
+      subtotal,
+      tax: total - subtotal,
+      currency: 'INR',
+      periodStart: now,
+      periodEnd,
+      url: null,
+      paymentId: payment.id,
+    },
+  });
+  return true;
+}
+
 // ---------------------------------------------------------------- dunning
 
 /** Move subscriptions whose grace period has ended to Free. Run hourly by the worker. */
 export async function runDunning(db, now = new Date()) {
+  // Prepaid Razorpay periods (no provider subscription) simply end.
+  const lapsed = await db.list('subscription', {
+    provider: 'razorpay',
+    providerSubscriptionId: null,
+    planId: { not: 'free' },
+    periodEnd: { lt: now },
+  });
+  for (const row of lapsed) {
+    await db.transaction((tx) => downgradeToFree(tx, row));
+    await planChanged(db, row.orgId);
+    await mailOwner(db, row.orgId, 'Your YuktiOps plan has ended', [
+      'Your paid period has ended, so your account is now on the Free plan. Your data is kept.',
+      'You can pay again any time from Plan & billing.',
+    ]);
+  }
   const cutoff = new Date(now.getTime() - GRACE_DAYS * DAY);
   const rows = await db.list('subscription', { status: 'past_due', pastDueSince: { lt: cutoff } });
   let downgraded = 0;

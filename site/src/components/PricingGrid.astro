@@ -20,7 +20,6 @@ const rows = [['Servers', 'servers'], ['Website and API checks', 'checks'], ['Hi
         <span data-currency="USD" hidden class="text-4xl font-bold">{p.usd}</span>
         <span class="text-sm text-muted-foreground">/ month</span>
       </p>
-      {p.id !== 'free' && <p data-currency="INR" class="mt-1 text-xs text-muted-foreground">+ 18% GST</p>}
       <ul class="mt-5 flex-1 space-y-2 text-sm">
         {rows.map(([label, key]) => <li class="flex justify-between gap-3 border-b pb-2"><span class="text-muted-foreground">{label}</span><span class="text-right font-medium">{p[key]}</span></li>)}
       </ul>
@@ -29,7 +28,7 @@ const rows = [['Servers', 'servers'], ['Website and API checks', 'checks'], ['Hi
   ))}
 </div>
 <p class="mt-6 text-center text-sm text-muted-foreground">
-  <span data-currency="INR">Prices are per month, per account, in rupees, plus 18% GST. Paid by UPI, card or netbanking through Razorpay.</span>
+  <span data-currency="INR">Prices are per month, per account, in rupees. Paid by UPI, card or netbanking through Razorpay.</span>
   <span data-currency="USD" hidden>Prices are per month, per account, in US dollars. Paid by card through Stripe.</span>
   Paid plans are not yet charged during the free beta.
 </p>

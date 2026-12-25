@@ -7,7 +7,11 @@ order: 15
 
 **The agent isn't allowed to read Docker.** Container monitoring is on, but the agent's user (`yuktiops`) cannot open the Docker socket at `/var/run/docker.sock`.
 
-## Fix
+## Fix: the agent runs in a Docker container
+
+In the dashboard open **Containers**, then **Monitor Docker containers**, then **Turn on containers for an existing server**. Choose the server and **Docker container**, pick where Docker runs, and paste the whole block shown there. It recreates the agent with access to Docker; you do not need your API key again.
+
+## Fix: the agent was installed on Linux
 
 Add the agent's user to the `docker` group and restart:
 

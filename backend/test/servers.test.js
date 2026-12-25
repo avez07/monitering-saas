@@ -14,6 +14,7 @@ const getServer = (owner, id) => owner.client.get(`/api/servers/${id}`);
 
 test('the server list shows never_connected, online and offline with the latest numbers', async () => {
   const owner = await register(app, 'List');
+  await setPlan(store, owner, 'starter');
   const a = await enrollServer(app, owner, 1);
   const b = await enrollServer(app, owner, 2, a.key);
   let list = (await owner.client.get('/api/servers')).body;

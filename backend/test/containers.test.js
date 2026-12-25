@@ -4,7 +4,7 @@ import request from 'supertest';
 import { evaluateAlerts, deliverNotifications } from '../src/services/workers.js';
 import { trimContainerMetricsByPlan } from '../src/services/containers.js';
 import { setup, closeStore, register, addMember } from './helpers.js';
-import { enrollServer, ingest, payload, sample } from './agent-helpers.js';
+import { enrollServer, ingest, payload, sample, setPlan } from './agent-helpers.js';
 import { captureTransports, resetTransports } from './b2-helpers.js';
 
 let store, app, sent;
@@ -290,6 +290,7 @@ test('services dropped from the config disappear after 15 minutes', async () => 
 
 test('alerts are scoped to selected servers and to the organization', async () => {
   const { owner, server } = await fixture();
+  await setPlan(store, owner, 'starter');
   const other = await enrollServer(app, owner, 2, server.key);
   await ruleFor(owner, 'container_stopped', { scope: { type: 'selected', ids: [other.agentId] } });
   for (let i = 0; i < 3; i++) await send(server, { containers: [container({ state: i ? 'exited' : 'running' })] });

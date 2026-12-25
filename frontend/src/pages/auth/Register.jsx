@@ -32,7 +32,7 @@ export default function Register() {
   }
 
   return (
-    <AuthLayout title="Create your account" subtitle="Free for 2 servers. No card needed.">
+    <AuthLayout title="Create your account" subtitle="Free for 1 server. No card needed.">
       <form onSubmit={submit} className="flex flex-col gap-4">
         <FormField label="Your name">
           {(p) => <Input {...p} name="name" required minLength={2} autoComplete="name" />}

@@ -4,7 +4,7 @@ import PricingGrid from '../components/PricingGrid.astro';
 import Cta from '../components/Cta.astro';
 
 const faq = [
-  ['Is the Free plan really free?', 'Yes. Free includes 2 servers and 5 website checks, with 7 days of history. No credit card is needed to sign up.'],
+  ['Is the Free plan really free?', 'Yes. Free includes 1 server and 5 website checks, with 7 days of history. No credit card is needed to sign up.'],
   ['What counts as a server?', 'Each machine (VPS, cloud instance or physical server) that runs our agent counts as one. Website and API checks do not count as servers.'],
   ['I only have shared hosting. Can I use YuktiOps?', 'Yes. Shared hosting does not let you install programs, but website and API checks work from the outside, with nothing to install.'],
   ['Is app telemetry (OpenTelemetry) included?', 'Yes. Each plan includes a monthly volume of traces and logs from your applications, with a retention period: Free 1 GB and 3 days, Starter 10 GB and 7 days, Pro 50 GB and 15 days, Business 250 GB and 30 days. Past the monthly volume, new telemetry is refused until the next month or a plan change.'],
@@ -19,7 +19,7 @@ const jsonLd = {
   mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
 };
 ---
-<Base title="Pricing" description="Simple pricing in INR and USD. Free plan with 2 servers and 5 website checks. Paid plans from ₹599 or $9 a month." jsonLd={jsonLd}>
+<Base title="Pricing" description="Simple pricing in INR and USD. Free plan with 1 server and 5 website checks. Paid plans from ₹599 or $9 a month." jsonLd={jsonLd}>
   <section class="section">
     <div class="wrap">
       <h1 class="text-center text-4xl font-bold tracking-tight">Simple, affordable pricing</h1>

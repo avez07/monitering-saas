@@ -11,6 +11,8 @@ import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { formatBytesGb } from '@/pages/apps/model';
 import { useSession } from '@/lib/session';
+import { toast } from 'sonner';
+import { payWithRazorpay, verifyRazorpayPayment } from './razorpay';
 import { cancelSubscription, getBilling, getStorage, openPortal, startCheckout } from './billing-api';
 import { useCall, useDo } from './api';
 import BillingProfile from './BillingProfile';
@@ -48,7 +50,7 @@ const days = (n) => (n >= 365 ? `${Math.round(n / 365)} year` : `${n} days`);
 const features = (plan, currency) => [
   plan.extraServerUsdCents > 0
     ? `${plan.includedServers} servers included, then ${money(currency === 'INR' ? plan.extraServerInrPaise : plan.extraServerUsdCents, currency)} each`
-    : `Up to ${plan.includedServers} servers`,
+    : `Up to ${plan.includedServers} ${plan.includedServers === 1 ? 'server' : 'servers'}`,
   `${plan.monitors} website checks, as often as every ${plan.minCheckIntervalSeconds >= 60 ? `${plan.minCheckIntervalSeconds / 60} min` : `${plan.minCheckIntervalSeconds} s`}`,
   `${plan.members} team member${plan.members === 1 ? '' : 's'}`,
   `${plan.alertRules} alert rules`,
@@ -152,7 +154,7 @@ export default function Plan() {
   const paymentsReady = Object.values(providers).some((p) => p.configured);
   const locked = subscription?.currency; // an active subscription fixes the currency
   const currency = locked || currencyChoice || data?.defaultCurrency || 'INR';
-  const gstRate = data?.gst?.rate ?? 0.18;
+  const gstRate = data?.gst?.rate ?? 0;
   const priceOf = (p) => (currency === 'INR' ? p.priceInrPaise : p.priceUsdCents);
   const pastDue = subscription?.status === 'past_due';
 
@@ -165,9 +167,19 @@ export default function Plan() {
     change.mutate(
       { id: p.id, interval, currency },
       {
-        onSuccess: (r) => {
+        onSuccess: async (r) => {
           setTarget(null);
           if (r?.url) window.location.assign(r.url);
+          if (r?.razorpay) {
+            try {
+              const paid = await payWithRazorpay(r.razorpay);
+              await verifyRazorpayPayment(paid);
+              toast.success('Payment received. Your plan is updated.');
+              billing.refetch();
+            } catch (error) {
+              toast.error(error.message);
+            }
+          }
         },
       },
     );
@@ -311,7 +323,7 @@ export default function Plan() {
                           {price === 0 ? 'Free' : money(price, currency)}
                         </span>
                         {price > 0 && (interval === 'annual' ? ' per year' : ' per month')}
-                        {price > 0 && currency === 'INR' && (
+                        {price > 0 && currency === 'INR' && gstRate > 0 && (
                           <span className="block text-xs">+ {Math.round(gstRate * 100)}% GST</span>
                         )}
                       </CardDescription>

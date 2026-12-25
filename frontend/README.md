@@ -15,12 +15,15 @@
 - All colours, radius, fonts and shadows are CSS variables in `src/index.css` (`:root` and `.dark`),
   as bare HSL triplets (the tweakcn Tailwind v3 format). `tailwind.config.js` maps them
   (`hsl(var(--primary))`, `rounded-lg` = `--radius`, `font-sans`, `shadow-md`, ...).
-- The values currently there are the stock shadcn "neutral" PLACEHOLDER. To apply your own theme,
-  paste a tweakcn export over the `:root` and `.dark` blocks.
+- The theme follows the YuktiOps logo (`../YuktiOps-brand-kit_1/`): blue `--primary` for links and
+  highlights, green `--success`, gold `--highlight` (decorative only). Font: Plus Jakarta Sans, bundled
+  with the app because the CSP blocks fonts from other sites.
+- Main action buttons use `--button` (solid navy, white text), not `--primary`. No gradients.
+- Logo: `components/shell/Logo.jsx` (files `public/logo-*`, one for light and one for dark).
 - **Never hard-code colours** (no hex, no `text-red-500`). Use tokens: `bg-background`, `text-foreground`,
   `text-muted-foreground`, `bg-card`, `border`, `bg-primary`, `text-destructive`, `bg-chart-1..5`, `bg-sidebar`.
 - Status uses `chart-2` (Healthy), `chart-4` (Needs attention), `destructive` (Down), `muted-foreground`
-  (Waiting for data), always with a word. See `src/lib/status.js` and `StatusBadge`. No extra success/warning variables.
+  (Waiting for data), always with a word. See `src/lib/status.js` and `StatusBadge`.
 - Dark mode: `.dark` on `<html>`; `ThemeProvider` / `useTheme()` in `src/lib/theme.jsx`;
   `public/theme.js` prevents a flash (kept external because of the CSP).
 
@@ -47,7 +50,10 @@ Do not edit them for styling; change the theme variables instead. `sonner.jsx` u
 | `src/pages/add-server`          | add-server wizard                                          |
 
 Every page folder has `index.jsx` with a `default` export. Pages render inside `AppShell`
-(sidebar, top bar). Do not render your own sidebar or top bar.
+(sidebar, top bar with the sidebar collapse button). Do not render your own sidebar or top bar.
+
+Show each action once per page: when a list is empty, the `EmptyState` button is the only one.
+Password inputs get a show/hide button from `components/ui/input.jsx`.
 
 ## Shared libraries (`src/lib`)
 

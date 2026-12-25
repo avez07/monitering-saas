@@ -45,6 +45,7 @@ beforeEach(async () => {
   responder = async () => ({ status: 200, json: {} });
   useProviders();
   config.BILLING_DEV_MODE = false;
+  config.GST_ENABLED = false;
 });
 after(async () => {
   setProviders(null);
@@ -240,6 +241,7 @@ test('subscription deleted returns the account to Free; refunds are recorded', a
 });
 
 test('razorpay charge records GST-inclusive invoice with the tax split', async () => {
+  config.GST_ENABLED = true;
   const owner = await register(app, 'Gst');
   const t = Math.floor(clock / 1000);
   const subEntity = { id: 'sub_r1', plan_id: 'plan_s_m', customer_id: 'cust_r', current_start: t, current_end: t + 2592000, notes: { orgId: owner.orgId } };
@@ -260,7 +262,7 @@ test('razorpay charge records GST-inclusive invoice with the tax split', async (
 });
 
 test('GST computation: IGST across states, CGST+SGST in the same state, rounding sums to the tax', () => {
-  const company = { COMPANY_STATE: '29', COMPANY_GSTIN: '' };
+  const company = { COMPANY_STATE: '29', COMPANY_GSTIN: '', GST_ENABLED: true };
   assert.deepEqual(computeGst(59900, { state: '07' }, company), { subtotal: 59900, rate: 0.18, tax: 10782, total: 70682, breakdown: { igst: 10782 } });
   const same = computeGst(59900, { gstin: '29ABCDE1234F1Z5' }, company);
   assert.deepEqual(same.breakdown, { cgst: 5391, sgst: 5391 });
@@ -283,11 +285,19 @@ test('checkout creates provider sessions (Stripe USD, Razorpay INR) without trus
   assert.equal(form.get('line_items[0][price]'), 'price_s_a');
   assert.equal(form.get('client_reference_id'), owner.orgId);
   assert.equal(form.get('metadata[planId]'), 'starter');
-  res = await owner.client.post('/api/billing/checkout').send({ planId: 'pro', currency: 'INR' });
-  assert.equal(res.body.url, 'https://rzp.io/i/abc');
+  responder = async () => ({ status: 200, json: { id: 'order_1', amount: 235882 } });
+  // a tampered amount in the request is ignored: the order amount comes from the plan table plus GST
+  res = await owner.client.post('/api/billing/checkout').send({ planId: 'pro', currency: 'INR', amount: 1 });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.razorpay.orderId, 'order_1');
+  assert.equal(res.body.razorpay.keyId, 'rzp_test_id');
+  assert.ok(!JSON.stringify(res.body).includes('rzp_secret'));
   const body = JSON.parse(calls.at(-1).body);
-  assert.equal(body.plan_id, 'plan_p_m');
+  const pro = await store.find('subscriptionPlan', { id: 'pro' });
+  assert.equal(body.amount, pro.priceInrPaise); // GST is off until GST_ENABLED
+  assert.equal(body.currency, 'INR');
   assert.equal(body.notes.orgId, owner.orgId);
+  assert.equal(body.notes.planId, 'pro');
   // checkout never changes the plan by itself
   assert.equal((await sub(owner)).planId, 'free');
   assert.equal((await owner.client.post('/api/billing/checkout').send({ planId: 'nope', currency: 'USD' })).status, 404);
@@ -392,4 +402,85 @@ test('portal needs a Stripe customer; billing profile validates GSTIN', async ()
   const saved = await owner.client.put('/api/billing/profile').send({ legalName: 'Acme Pvt Ltd', gstin: '29abcde1234f1z5', state: '29' });
   assert.equal(saved.body.gstin, '29ABCDE1234F1Z5');
   assert.equal((await owner.client.get('/api/billing')).body.profile.legalName, 'Acme Pvt Ltd');
+});
+
+// ---- Razorpay orders (prepaid period)
+const rzpSign = (orderId, paymentId, secret = 'rzp_secret') =>
+  createHmac('sha256', secret).update(`${orderId}|${paymentId}`).digest('hex');
+
+async function startOrder(owner, planId = 'starter', interval = 'monthly') {
+  let amount;
+  responder = async (url, options) => {
+    if (url.endsWith('/orders')) {
+      const b = JSON.parse(options.body);
+      amount = b.amount;
+      return { status: 200, json: { id: 'order_9', amount, notes: b.notes } };
+    }
+    return { status: 200, json: {} };
+  };
+  const res = await owner.client.post('/api/billing/checkout').send({ planId, currency: 'INR', interval });
+  assert.equal(res.status, 200);
+  return { amount, notes: JSON.parse(calls.at(-1).body).notes };
+}
+function payResponder({ amount, notes, status = 'captured', orderOrg }) {
+  responder = async (url) => {
+    if (url.endsWith('/orders/order_9'))
+      return { status: 200, json: { id: 'order_9', amount, notes: { ...notes, ...(orderOrg ? { orgId: orderOrg } : {}) } } };
+    if (url.endsWith('/payments/pay_9'))
+      return { status: 200, json: { id: 'pay_9', order_id: 'order_9', amount, status, created_at: Math.floor(clock / 1000) } };
+    if (url.endsWith('/payments/pay_9/capture'))
+      return { status: 200, json: { id: 'pay_9', order_id: 'order_9', amount, status: 'captured', created_at: Math.floor(clock / 1000) } };
+    return { status: 404, json: {} };
+  };
+}
+const verifyBody = (sig) => ({ razorpay_order_id: 'order_9', razorpay_payment_id: 'pay_9', razorpay_signature: sig });
+
+test('razorpay verify: a signed, fully paid order activates the plan once, with an invoice', async () => {
+  const owner = await register(app, 'RzpPay');
+  const order = await startOrder(owner, 'starter', 'annual');
+  const starter = await store.find('subscriptionPlan', { id: 'starter' });
+  assert.equal(order.amount, starter.priceInrPaise * 10);
+  payResponder(order);
+  const res = await owner.client.post('/api/billing/razorpay/verify').send(verifyBody(rzpSign('order_9', 'pay_9')));
+  assert.equal(res.status, 200);
+  const row = await sub(owner);
+  assert.equal(row.planId, 'starter');
+  assert.equal(row.provider, 'razorpay');
+  assert.equal(row.currency, 'INR');
+  assert.equal(row.interval, 'annual');
+  assert.equal(row.cancelAtPeriodEnd, true);
+  const invoices = await store.list('invoice', { orgId: owner.orgId });
+  assert.equal(invoices.length, 1);
+  assert.equal(invoices[0].amount, order.amount);
+  // calling it again (or the order.paid webhook) changes nothing
+  assert.equal((await owner.client.post('/api/billing/razorpay/verify').send(verifyBody(rzpSign('order_9', 'pay_9')))).status, 200);
+  assert.equal((await store.list('invoice', { orgId: owner.orgId })).length, 1);
+});
+
+test('razorpay verify: bad signature, another account, unpaid payment and amount mismatch are refused', async () => {
+  const owner = await register(app, 'RzpBad');
+  const other = await register(app, 'RzpOther');
+  const order = await startOrder(owner);
+  payResponder(order);
+  let res = await owner.client.post('/api/billing/razorpay/verify').send(verifyBody(rzpSign('order_9', 'pay_9', 'wrong')));
+  assert.equal(res.status, 400);
+  res = await other.client.post('/api/billing/razorpay/verify').send(verifyBody(rzpSign('order_9', 'pay_9')));
+  assert.equal(res.status, 403);
+  payResponder({ ...order, status: 'failed' });
+  res = await owner.client.post('/api/billing/razorpay/verify').send(verifyBody(rzpSign('order_9', 'pay_9')));
+  assert.equal(res.status, 400);
+  assert.equal((await sub(owner)).planId, 'free');
+});
+
+test('razorpay order.paid webhook activates the plan; an expired prepaid period falls back to Free', async () => {
+  const owner = await register(app, 'RzpHook');
+  const order = await startOrder(owner, 'pro');
+  const payment = { id: 'pay_9', order_id: 'order_9', amount: order.amount, status: 'captured', created_at: Math.floor(clock / 1000) };
+  const res = await postRazorpay({ event: 'order.paid', created_at: payment.created_at, payload: { order: { entity: { id: 'order_9', amount: order.amount, notes: order.notes } }, payment: { entity: payment } } });
+  assert.equal(res.status, 200);
+  assert.equal((await sub(owner)).planId, 'pro');
+  const row = await sub(owner);
+  await store.update('subscription', row.id, { periodEnd: new Date(Date.now() - 1000) });
+  await runDunning(store);
+  assert.equal((await sub(owner)).planId, 'free');
 });

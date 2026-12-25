@@ -2,9 +2,12 @@ import { test, beforeEach, afterEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { allowLoopbackForTests } from '../src/services/uptime.js';
 import { setup, closeStore, register, addMember } from './helpers.js';
-import { createKey, registerAgent, enrollServer } from './agent-helpers.js';
+import { createKey, registerAgent, enrollServer, setPlan } from './agent-helpers.js';
 import { fakeServer } from './b2-helpers.js';
 import { config } from '../src/config.js';
+import { setProviders } from '../src/services/billing-providers/index.js';
+import { createRazorpay } from '../src/services/billing-providers/razorpay.js';
+import { createStripe } from '../src/services/billing-providers/stripe.js';
 
 let store, app, site;
 beforeEach(async () => {
@@ -35,6 +38,7 @@ async function dockerHost(owner, key, n) {
 
 test('docker hosts are hidden from the servers list unless asked for, and keep their kind', async () => {
   const owner = await register(app, 'Dock');
+  await setPlan(store, owner, 'starter');
   const key = await createKey(owner);
   const plain = (await registerAgent(app, key, 1)).body.agentId;
   const docker = await dockerHost(owner, key, 2);
@@ -53,12 +57,12 @@ test('docker hosts count toward the plan server limit', async () => {
   const owner = await register(app, 'Lim');
   const key = await createKey(owner);
   await dockerHost(owner, key, 1);
-  assert.equal((await registerAgent(app, key, 2)).status, 201);
-  assert.equal((await registerAgent(app, key, 3)).status, 402); // free plan: 2 servers
+  assert.equal((await registerAgent(app, key, 2)).status, 402); // free plan: 1 server
 });
 
 test('containers from every host are listed with the host kind', async () => {
   const owner = await register(app, 'Cont');
+  await setPlan(store, owner, 'starter');
   const key = await createKey(owner);
   const docker = await dockerHost(owner, key, 1);
   const { agentId } = await enrollServer(app, owner, 2, key);
@@ -211,12 +215,15 @@ test('POST /api/services validates, checks roles and scopes to the organization'
   assert.equal((await owner.client.delete('/api/services/not-an-id')).status, 404);
 });
 
-test('billing defaults to INR with GST, USD only when chosen', async () => {
+test('billing defaults to INR with GST (when enabled), USD only when chosen', async (t) => {
+  t.after(() => { config.GST_ENABLED = false; setProviders(null); });
+  config.GST_ENABLED = true;
   const owner = await register(app, 'Inr');
   const info = (await owner.client.get('/api/billing')).body;
   assert.equal(info.defaultCurrency, 'INR');
   assert.equal(info.gst.rate, 0.18);
   // Checkout with no currency routes to Razorpay (not configured in tests).
+  setProviders({ razorpay: createRazorpay({ config: {} }), stripe: createStripe({ config: {} }) }); // never call real providers
   const noCurrency = await owner.client.post('/api/billing/checkout').send({ planId: 'starter' });
   assert.equal(noCurrency.status, 503);
   config.BILLING_DEV_MODE = true;

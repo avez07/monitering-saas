@@ -61,14 +61,14 @@ docker build -t yuktiops-agent:local -f agent/Dockerfile agent
 ```
 
 - [ ] The local build succeeds.
-- [ ] In the dashboard: **Add server → Docker**. Below the command there is a box **“See "denied" or "pull access denied"?”** with the build command and `docker login ghcr.io` hint.
+- [ ] In the dashboard: **Add server → Docker**. Open **Not working?** below the command; it has a box **“See "denied" or "pull access denied"?”** with the build command and `docker login ghcr.io` hint.
 - [ ] Run the agent with the local image (replace the key):
 
 ```powershell
 docker run -d --name yuktiops-agent --restart unless-stopped `
   --pid host --network host `
   -v /:/host:ro -e HOST_ROOT=/host `
-  -e YUKTIOPS_API_KEY=yk_live_a564eb5d5858008c7022a90ffa7aed2d839a4dfbd5c89784c5c219c6ec7fff37`
+  -e YUKTIOPS_API_KEY=yk_live_<your-key>`
   -e YUKTIOPS_API_URL=http://host.docker.internal:4000 -e YUKTIOPS_ALLOW_INSECURE=true`
   -v yuktiops-agent:/var/lib/yuktiops `
   -v /var/run/docker.sock:/var/run/docker.sock:ro --group-add 0 `

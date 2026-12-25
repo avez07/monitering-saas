@@ -8,10 +8,12 @@ import {
   downgradeProblems,
   assertCanSwitch,
   processProviderEvent,
+  applyRazorpayOrderPayment,
+  razorpayOrderTotals,
   planChanged,
   GRACE_DAYS,
 } from '../services/billing.js';
-import { GST_RATE, GSTIN_PATTERN } from '../services/billing-tax.js';
+import { gstRate, GSTIN_PATTERN } from '../services/billing-tax.js';
 import { setStoragePacks, storageReport } from '../services/storage.js';
 import { MAX_STORAGE_PACKS } from '../services/otel-usage.js';
 import { getProviders, providerForCurrency } from '../services/billing-providers/index.js';
@@ -61,7 +63,7 @@ export function billingRoutes(store) {
       },
       defaultCurrency: 'INR',
       devMode: config.BILLING_DEV_MODE,
-      gst: { rate: GST_RATE },
+      gst: { rate: gstRate() },
       graceDays: GRACE_DAYS,
       profile: publicProfile(await store.find('billingProfile', { orgId })),
       canManage: membership.role === 'owner',
@@ -150,6 +152,44 @@ export function billingRoutes(store) {
 
     const provider = providerForCurrency(input.currency);
     assert(provider.configured, 503, 'Payments are not configured yet. Please contact support.');
+    assert(
+      !subscription.providerSubscriptionId || subscription.provider === provider.name,
+      409,
+      `Your current plan is billed through ${subscription.provider === 'razorpay' ? 'Razorpay (INR)' : 'Stripe (USD)'}. Cancel it first to switch currency.`,
+    );
+
+    // INR: one Razorpay order per billing period. The amount comes from our plan table plus GST, never from the request.
+    if (provider.name === 'razorpay' && !subscription.providerSubscriptionId) {
+      const profile = await store.find('billingProfile', { orgId });
+      const totals = razorpayOrderTotals(plan, input.interval, profile);
+      const order = await provider.createOrder({
+        amount: totals.total,
+        receipt: `yk_${Date.now().toString(36)}_${orgId.slice(0, 8)}`,
+        notes: {
+          orgId,
+          planId: plan.id,
+          interval: input.interval,
+          subtotal: String(totals.subtotal),
+          tax: String(totals.tax),
+        },
+      });
+      await audit(store, req.context, 'subscription.checkout_started', plan.name, {
+        provider: 'razorpay',
+        orderId: order.id,
+      });
+      return res.json({
+        razorpay: {
+          keyId: provider.keyId,
+          orderId: order.id,
+          amount: order.amount,
+          currency: 'INR',
+          name: 'YuktiOps',
+          description: `${plan.name} plan, ${input.interval === 'annual' ? 'yearly' : 'monthly'} ${totals.tax ? '(incl. GST)' : ''}`.trim(),
+          prefill: { email: profile?.email || user.email },
+        },
+      });
+    }
+
     const priceId = provider.priceId(plan.id, input.interval);
     assert(priceId, 503, 'This plan cannot be bought online yet. Please contact support.');
 
@@ -199,6 +239,45 @@ export function billingRoutes(store) {
       provider: provider.name,
     });
     res.json({ url: checkout.url });
+  });
+
+  // After the Razorpay popup: check the signature, then ask Razorpay what was really paid before changing the plan.
+  router.post('/billing/razorpay/verify', permit('owner'), async (req, res) => {
+    const input = z
+      .object({
+        razorpay_order_id: z.string().min(1).max(100),
+        razorpay_payment_id: z.string().min(1).max(100),
+        razorpay_signature: z.string().min(1).max(200),
+      })
+      .strict()
+      .parse(req.body);
+    const razorpay = getProviders().razorpay;
+    assert(razorpay.configured, 503, 'Payments are not configured yet. Please contact support.');
+    razorpay.verifyPaymentSignature({
+      orderId: input.razorpay_order_id,
+      paymentId: input.razorpay_payment_id,
+      signature: input.razorpay_signature,
+    });
+    const [order, found] = await Promise.all([
+      razorpay.fetchOrder(input.razorpay_order_id),
+      razorpay.fetchPayment(input.razorpay_payment_id),
+    ]);
+    assert(order.notes?.orgId === req.context.orgId, 403, 'This payment belongs to another account.');
+    assert(
+      found.order_id === order.id &&
+        found.amount === order.amount &&
+        ['captured', 'authorized'].includes(found.status),
+      400,
+      'This payment was not completed.',
+    );
+    const payment = found.status === 'authorized' ? await razorpay.capturePayment(found.id, found.amount) : found;
+    assert(await store.find('subscriptionPlan', { id: order.notes.planId }), 404, 'Plan not found.');
+    await applyRazorpayOrderPayment(store, { order, payment });
+    await audit(store, req.context, 'subscription.changed', order.notes.planId, {
+      provider: 'razorpay',
+      orderId: order.id,
+    });
+    res.json({ paid: true, planId: order.notes.planId });
   });
 
   router.post('/billing/portal', permit('owner'), async (req, res) => {
@@ -269,6 +348,14 @@ export function billingWebhookRoutes(store) {
     router.post(`/${name}`, raw, async (req, res) => {
       const provider = getProviders()[name];
       const event = provider.verifyWebhook(req.body, req.headers);
+      if (name === 'razorpay' && event.event === 'order.paid') {
+        const { order, payment } = event.payload || {};
+        const done =
+          order?.entity && payment?.entity
+            ? await applyRazorpayOrderPayment(store, { order: order.entity, payment: payment.entity })
+            : false;
+        return res.json({ received: true, ignored: !done });
+      }
       const result = await processProviderEvent(store, provider.normalizeEvent(event));
       res.json({ received: true, ...result });
     });

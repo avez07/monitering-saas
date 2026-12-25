@@ -179,7 +179,9 @@ test('the Connection tab explains each state: connected, waiting, problem and si
   await page.goto(`/servers/${state.agentId}/connection`);
   await expect(page.getByRole('heading', { name: 'Connected', exact: true })).toBeVisible();
 
-  // A second server that has registered but not sent anything yet.
+  // A second server that has registered but not sent anything yet. The Free plan allows one, so move
+  // the account to Starter (in the database: paying is a billing matter).
+  await db().subscription.updateMany({ where: { orgId: state.orgId }, data: { planId: 'starter' } });
   const second = await registerAgent(state.key, 'second-host');
   expect(second.status).toBe(201);
   state.secondId = second.body.agentId;

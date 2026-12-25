@@ -5,7 +5,7 @@ group: Troubleshooting
 order: 13
 ---
 
-**You've reached your plan's server limit.** Each plan allows a fixed number of servers (the Free plan allows 2; see [Pricing](/pricing)). The new server could not be added.
+**You've reached your plan's server limit.** Each plan allows a fixed number of servers (the Free plan allows 1; see [Pricing](/pricing)). The new server could not be added.
 
 ## Fix
 

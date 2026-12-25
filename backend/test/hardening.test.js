@@ -13,12 +13,12 @@ after(closeStore);
 test('bulk rollouts register well past the old 60 per hour address cap', async () => {
   const owner = await register(app, 'Rollout');
   const key = (await owner.client.post('/api/api-key')).body.key;
-  // Free plan allows 2 servers: the plan limit (402) answers, not the rate limit (429).
+  // Free plan allows 1 server: the plan limit (402) answers, not the rate limit (429).
   const statuses = [];
   for (let n = 1; n <= 70; n++) statuses.push((await registerAgent(app, key, n)).status);
-  assert.deepEqual([...new Set(statuses.slice(0, 2))], [201]);
+  assert.deepEqual([...new Set(statuses.slice(0, 1))], [201]);
   assert.ok(
-    statuses.slice(2).every((s) => s === 402),
+    statuses.slice(1).every((s) => s === 402),
     'never rate limited: ' + [...new Set(statuses)],
   );
 });

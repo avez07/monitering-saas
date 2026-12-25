@@ -9,7 +9,7 @@ import {
   priceIdFor,
   planFromPrice,
 } from './common.js';
-import { GST_RATE } from '../billing-tax.js';
+import { gstRate } from '../billing-tax.js';
 
 const API = 'https://api.razorpay.com/v1';
 const seconds = (n) => (n ? new Date(n * 1000) : null);
@@ -56,6 +56,27 @@ export function createRazorpay({ config, http = fetchHttp }) {
       });
       if (!subscription.short_url) throw providerFailure('start checkout');
       return { url: subscription.short_url };
+    },
+    /** Public key id for Razorpay Checkout in the browser. The secret never leaves the server. */
+    get keyId() {
+      return config.RAZORPAY_KEY_ID;
+    },
+    /** One payment for one billing period. `amount` (paise, GST included) is computed by our server. */
+    async createOrder({ amount, receipt, notes }) {
+      const order = await call('POST', '/orders', { amount, currency: 'INR', receipt, notes });
+      if (!order.id) throw providerFailure('start checkout');
+      return order;
+    },
+    fetchOrder: (id) => call('GET', `/orders/${encodeURIComponent(id)}`),
+    fetchPayment: (id) => call('GET', `/payments/${encodeURIComponent(id)}`),
+    capturePayment: (id, amount) =>
+      call('POST', `/payments/${encodeURIComponent(id)}/capture`, { amount, currency: 'INR' }),
+    /** Checkout hands the browser `order_id|payment_id` signed with the key secret. */
+    verifyPaymentSignature({ orderId, paymentId, signature }) {
+      if (!config.RAZORPAY_KEY_SECRET) throw notConfigured();
+      const expected = hmacHex(config.RAZORPAY_KEY_SECRET, `${orderId}|${paymentId}`);
+      if (!safeEqualHex(expected, signature))
+        throw new HttpError(400, 'The payment signature is not valid.');
     },
     async cancelSubscription({ subscriptionId }) {
       await call('POST', `/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, {
@@ -115,7 +136,7 @@ export function createRazorpay({ config, http = fetchHttp }) {
           return { ...base, ...fromSub(), type: 'subscription.updated', status: 'active' };
         case 'subscription.charged': {
           const total = payment?.amount ?? 0;
-          const subtotal = Math.round(total / (1 + GST_RATE));
+          const subtotal = Math.round(total / (1 + gstRate()));
           return {
             ...base,
             ...fromSub(),

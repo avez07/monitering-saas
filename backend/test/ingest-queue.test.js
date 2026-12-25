@@ -2,7 +2,7 @@ import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { setup, closeStore, register, drainIngest } from './helpers.js';
-import { enrollServer, ingestRaw, payload, sample } from './agent-helpers.js';
+import { enrollServer, ingestRaw, payload, sample, setPlan } from './agent-helpers.js';
 import { getRedis } from '../src/lib/redis.js';
 import { setBackpressure, ingestQueue, ingestPressure } from '../src/queues/ingest-queues.js';
 import { resetIngestRuntime, staleAgents, forgetLastSeen, flushLastSeen } from '../src/queues/ingest.js';
@@ -39,6 +39,7 @@ test('ingest answers 202 with the config version and stores rows only after the 
 
 test('a batch of reports from many servers is written together, and re-processing is harmless', async () => {
   const owner = await register(app, 'Many');
+  await setPlan(store, owner, 'starter');
   const a = await enrollServer(app, owner, 1);
   const b = await enrollServer(app, owner, 2, a.key);
   const body = payload([sample({ time: new Date(Date.now() - 20000).toISOString() }), sample()]);

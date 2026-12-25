@@ -18,7 +18,7 @@ order: 2.6
      --pid host --network host `
      -v /:/host:ro -e HOST_ROOT=/host `
      -v yuktiops-agent:/var/lib/yuktiops `
-     -v /var/run/docker.sock:/var/run/docker.sock:ro `
+     -v /var/run/docker.sock:/var/run/docker.sock:ro --group-add 0 `
      -e YUKTIOPS_API_KEY=yk_live_... `
      yuktiops/yuktiops-agent
    ```
@@ -42,7 +42,7 @@ MSYS_NO_PATHCONV=1 docker run -d --name yuktiops-agent --restart unless-stopped 
   --pid host --network host \
   -v /:/host:ro -e HOST_ROOT=/host \
   -v yuktiops-agent:/var/lib/yuktiops \
-  -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro --group-add 0 \
   -e YUKTIOPS_API_KEY=yk_live_... \
   yuktiops/yuktiops-agent
 ```

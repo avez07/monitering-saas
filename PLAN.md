@@ -158,7 +158,7 @@ A server has a **Connection** tab, and new servers show it automatically until t
 - **Error catalog** (`backend/src/services/agent-errors.js`): each code maps to a plain-language title, an explanation and the exact fix, for example:
   - "Your server can't reach YuktiOps over HTTPS (port 443). If you use a firewall, allow outbound HTTPS to api.yuktiops.com. Test it with: `curl -I https://api.yuktiops.com/health`."
   - "Your server's clock is 7 minutes off. Run `sudo timedatectl set-ntp true`."
-  - "You've reached the 2-server limit of the Free plan. Upgrade or remove a server."
+  - "You've reached the 1-server limit of the Free plan. Upgrade or remove a server."
 - **When nothing arrives** (for example, outbound HTTPS is blocked, so we can't hear the agent at all), the page says so honestly. It shows a checklist of likely causes plus "Run `sudo yuktiops-agent doctor` on the server", which tests everything locally and prints the same plain-language fixes.
 
 ### 3.4 Agent runs in the background (request 9)
@@ -253,7 +253,7 @@ Changed: per-server enrollment tokens become the account API key (3.1); the agen
 |                   | Free            | Starter     | Pro         | Business  |
 | ----------------- | --------------- | ----------- | ----------- | --------- |
 | USD / INR per month | $0 / ₹0       | $9 / ₹599   | $29 / ₹1,999 | $99 / ₹6,999 |
-| Servers included  | 2               | 3           | 10          | 40        |
+| Servers included  | 1               | 3           | 10          | 40        |
 | Website checks    | 5 (5-min)       | 25 (1-min)  | 100 (1-min) | 500 (30s) |
 | History           | 7 days          | 30 days     | 90 days     | 1 year    |
 | Alert contacts    | Email, Telegram | All         | All         | All       |

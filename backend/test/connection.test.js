@@ -176,14 +176,13 @@ test('plan limit on registration is recorded and visible before any server exist
   const owner = await register(app, 'Limit');
   const key = await createKey(owner);
   assert.equal((await registerAgent(app, key, 1)).status, 201);
-  assert.equal((await registerAgent(app, key, 2)).status, 201);
-  for (let i = 0; i < 3; i++) assert.equal((await registerAgent(app, key, 3)).status, 402);
+  for (let i = 0; i < 3; i++) assert.equal((await registerAgent(app, key, 2)).status, 402);
   const pending = (await owner.client.get('/api/connection/pending')).body;
   const events = pending.events.filter((e) => e.code === 'plan_limit');
   assert.equal(events.length, 1);
   assert.match(events[0].title, /server limit/);
   assert.match(events[0].fix.summary, /Upgrade/);
-  assert.equal(await store.client.agentEvent.count({ where: { fingerprint: fp(3) } }), 1);
+  assert.equal(await store.client.agentEvent.count({ where: { fingerprint: fp(2) } }), 1);
 });
 
 test('oversized payloads (413) and rate limiting (429) are recorded for the server', async () => {
@@ -280,6 +279,7 @@ test('an install that never registers is reported as silent after a few minutes'
 
 test('the wizard finds servers by its setup id, including one that had registered before', async () => {
   const owner = await register(app, 'Wizard');
+  await setPlan(store, owner, 'starter');
   const key = await createKey(owner);
   const make = async (id) =>
     store.create('agentConfig', {

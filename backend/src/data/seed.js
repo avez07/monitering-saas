@@ -7,7 +7,7 @@ export const plans = [
     name: 'Free',
     priceUsdCents: 0,
     priceInrPaise: 0,
-    includedServers: 2,
+    includedServers: 1,
     extraServerUsdCents: 0,
     extraServerInrPaise: 0,
     monitors: 5,

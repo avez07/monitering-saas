@@ -238,7 +238,7 @@ node deploy/loadtest/loadtest.mjs --apis http://localhost:4020,http://localhost:
 ### Safety
 - It registers hundreds of fake servers and writes many rows, so it refuses to run against anything but
   localhost unless you pass `--i-know-this-is-not-production`.
-- `raise-limits.sql` lifts the free plan's 2-server cap so one test account can hold a big fleet.
+- `raise-limits.sql` lifts the free plan's 1-server cap so one test account can hold a big fleet.
   **Local test databases only. Never run it against production.**
 
 ---

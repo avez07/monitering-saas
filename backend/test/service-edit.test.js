@@ -2,7 +2,7 @@ import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { getRedis } from '../src/lib/redis.js';
 import { setup, closeStore, register, addMember } from './helpers.js';
-import { enrollServer } from './agent-helpers.js';
+import { enrollServer, setPlan } from './agent-helpers.js';
 
 let store, app;
 beforeEach(async () => {
@@ -87,6 +87,7 @@ test('DELETE /api/services/:id works for reported rows of vanished hosts and is 
 
 test('GET /api/servers survives odd labels, missing configs and stray query values', async () => {
   const owner = await register(app, 'Odd');
+  await setPlan(store, owner, 'starter');
   const a = await enrollServer(app, owner, 1);
   const b = await enrollServer(app, owner, 2, a.key);
   await store.client.monitoredResource.updateMany({ where: { agentId: a.agentId }, data: { labels: ['not', 'an', 'object'] } });

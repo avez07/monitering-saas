@@ -68,7 +68,7 @@ docker run -d --name yuktiops-agent --restart unless-stopped \
   yuktiops/yuktiops-agent
 ```
 
-The container registers itself the first time it starts, and the options above let it report the host's numbers. Add `-v /var/run/docker.sock:/var/run/docker.sock:ro` for container monitoring. Full steps: [Docker on Linux](/docs/install-docker-linux).
+The container registers itself the first time it starts, and the options above let it report the host's numbers. For container monitoring on Linux also add `-v /var/run/docker.sock:/var/run/docker.sock:ro --group-add $(stat -c '%g' /var/run/docker.sock)` (on Docker Desktop, end it with `--group-add 0` instead). Full steps: [Docker on Linux](/docs/install-docker-linux).
 
 ## Docker container monitoring (optional)
 

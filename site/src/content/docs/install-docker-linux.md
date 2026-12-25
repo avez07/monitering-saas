@@ -34,8 +34,10 @@ Run the agent as a container. With the options below it sees the real host, not 
 3. **Optional: container monitoring.** Add this line to the command:
 
    ```
-   -v /var/run/docker.sock:/var/run/docker.sock:ro
+   -v /var/run/docker.sock:/var/run/docker.sock:ro --group-add $(stat -c '%g' /var/run/docker.sock)
    ```
+
+   The first part gives the agent the Docker socket. `--group-add` lets the agent, which does not run as root, read it: without it no containers appear.
 
    The Docker socket is powerful (close to root on most systems). The agent only reads stats. Add it only if you want containers monitored.
 

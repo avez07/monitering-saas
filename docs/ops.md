@@ -308,7 +308,7 @@ node deploy/loadtest/loadtest.mjs --agents 500 --duration 300 --interval 30 --ou
 npm run loadtest -- --agents 500        # same thing through the root script
 ```
 
-What it does: creates a throwaway account and account API key over HTTP, lifts the free plan's 2-server cap in
+What it does: creates a throwaway account and account API key over HTTP, lifts the free plan's 1-server cap in
 the **local** database (`deploy/loadtest/raise-limits.sql` does the same by hand), registers N agents directly in
 the database (the public `/v1/register` correctly allows only 60 per hour per IP, see finding 1), then each agent sends
 one gzip-compressed JSON batch to `/v1/ingest` every 30 seconds (random start offset spreading the fleet,
