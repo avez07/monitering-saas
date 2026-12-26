@@ -178,6 +178,8 @@ A service entry only names a `credentialsRef` (for example `redis-main`); the se
 1. Environment variables `YUKTIOPS_CRED_<REF>_URL`, or `YUKTIOPS_CRED_<REF>_USER` with `_PASSWORD` (optional `_DATABASE`, `_SSLMODE`). `<REF>` is upper-cased with `-` turned into `_`: `redis-main` -> `YUKTIOPS_CRED_REDIS_MAIN_PASSWORD`. For systemd installs put them in `/etc/yuktiops/environment`; for Docker pass them with `-e`.
 2. The file `<configDir>/credentials.d/<ref>.env` (`/etc/yuktiops/credentials.d/redis-main.env`) with lines `URL=`, `USER=`, `PASSWORD=`, `DATABASE=`, `SSLMODE=`. In the Docker image the config dir is `/var/lib/yuktiops/config`. The file must be mode `0600` and owned by the agent's user (`yuktiops`; UID 65532 in the image), otherwise the service detail says `credentials file must be 0600`.
 
+The agent sends a password only to its own machine (`127.0.0.1`, `::1`, `localhost`). For a database on another machine, list its address in the credentials: `HOST=db-1` (comma separated) or `YUKTIOPS_CRED_<REF>_HOST`, or give a full `URL`. Otherwise the detail is `password not sent: add this address as HOST= in the credentials`.
+
 Use a least-privilege user, for example Postgres `GRANT pg_monitor`, MySQL `GRANT PROCESS, REPLICATION CLIENT`, MSSQL `GRANT VIEW SERVER STATE` (the dashboard shows the exact commands).
 - A settings document with a malformed service entry (unknown kind, bad name/host/URL/port, duplicates) is rejected as a whole and reported as `config_invalid`; the previous settings stay in force.
 ## Commands

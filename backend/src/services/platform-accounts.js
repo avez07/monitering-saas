@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { hashPassword } from '../lib/crypto.js';
+import { newTotpSecret, totpUri } from '../lib/totp.js';
+import { endAllSessions } from './auth.js';
 
 /**
  * Staff accounts for the Yukti platform admin, used by `npm run admin:create` / `admin:revoke`
@@ -63,4 +65,27 @@ export async function revokePlatformAdmin(store, email) {
   const updated = await store.update('user', user.id, { isPlatformAdmin: false });
   await cliAudit(store, user, 'admin.revoked', { email });
   return { user: updated, changed: true };
+}
+
+/** Give a staff account a new authenticator secret and sign it out everywhere. */
+export async function setStaffTwoStep(store, email) {
+  email = String(email || '').trim().toLowerCase();
+  const user = await store.find('user', { email });
+  if (!user?.isPlatformAdmin) throw new Error(`${email} is not a platform admin. Run admin:create first.`);
+  const secret = newTotpSecret();
+  await store.update('user', user.id, { totpSecret: secret });
+  await endAllSessions(store, user.id);
+  await cliAudit(store, user, 'admin.two_step_enabled', { email });
+  return { user, secret, uri: totpUri(secret, email) };
+}
+
+/** Support: a user lost both their phone and recovery codes. Removes the second step and signs them out. */
+export async function resetTwoStep(store, email) {
+  email = String(email || '').trim().toLowerCase();
+  const user = await store.find('user', { email });
+  if (!user) throw new Error(`No account for ${email}.`);
+  await store.update('user', user.id, { totpSecret: null, totpRecovery: [] });
+  await endAllSessions(store, user.id);
+  await cliAudit(store, user, 'user.two_step_reset', { email });
+  return { user };
 }

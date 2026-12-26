@@ -11,6 +11,28 @@ import { assertOrgActive } from '../services/platform-suspension.js';
 
 const MAX_BODY = Number(process.env.OTEL_MAX_BODY_BYTES) || 4 * 1024 * 1024;
 const REQUESTS_PER_MINUTE = 1200;
+// The byte limit does not bound memory: millions of empty records fit in it, and each becomes a stored row.
+const MAX_RECORDS = 20_000;
+const MAX_RESOURCE_BYTES = 8 * 1024; // resource attributes are copied onto every row
+
+/** Refuse a batch with too many spans or log records, or oversized resource attributes, before queueing it. */
+function assertBatchSize(data) {
+  let records = 0;
+  const add = (n) => {
+    records += n;
+    if (records > MAX_RECORDS) throw new HttpError(413, `Send at most ${MAX_RECORDS} spans or log records per request.`);
+  };
+  const list = (value) => (Array.isArray(value) ? value : []);
+  for (const group of [...list(data.resourceSpans), ...list(data.resourceLogs)]) {
+    add(1);
+    if (JSON.stringify(group?.resource ?? {}).length > MAX_RESOURCE_BYTES)
+      throw new HttpError(413, 'The resource attributes are too large.');
+    for (const scope of [...list(group?.scopeSpans), ...list(group?.scopeLogs)]) {
+      add(1 + list(scope?.logRecords).length);
+      for (const span of list(scope?.spans)) add(1 + list(span?.events).length + list(span?.links).length);
+    }
+  }
+}
 
 const retryable = (res, status, retryAfter, code, error) =>
   res.status(status).set('Retry-After', String(retryAfter)).json({ error, code });
@@ -101,6 +123,7 @@ export function otlpRoutes(store, limits) {
       } catch (error) {
         throw new HttpError(400, `The ${signal} body could not be decoded: ${error.message}`);
       }
+      assertBatchSize(decoded.data);
       if (agentId) {
         stampAgent(decoded.data, agentId);
         raw = decoded.proto ? encodeRequest(signal, decoded.data) : Buffer.from(JSON.stringify(decoded.data));

@@ -2,6 +2,7 @@ import { assert } from '../lib/errors.js';
 import { digest, token } from '../lib/crypto.js';
 import { getRedis } from '../lib/redis.js';
 import { entitlements } from './limits.js';
+import { assertOrgActive } from './platform-suspension.js';
 
 export const TELEMETRY_KEY_PREFIX = 'yk_otel';
 export const KEY_HEADER = 'x-yuktiops-key';
@@ -80,6 +81,7 @@ export function telemetryKeyAuth(store, limits) {
       }
       if (await redis.set(`otel:touch:${ctx.keyId}`, '1', 'EX', TOUCH_SECONDS, 'NX'))
         store.update('apiKey', ctx.keyId, { lastUsedAt: new Date() }).catch(() => {});
+      await assertOrgActive(store, ctx.orgId); // suspended by a platform admin: 403
       req.otel = ctx;
       next();
     } catch (error) {

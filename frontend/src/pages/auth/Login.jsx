@@ -14,6 +14,7 @@ export default function Login() {
   const navigate = useNavigate();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
@@ -26,6 +27,7 @@ export default function Login() {
       signedIn();
       navigate('/', { replace: true });
     } catch (failure) {
+      if (failure.reason === 'code_required') setNeedsCode(true);
       setError(failure.message);
     } finally {
       setBusy(false);
@@ -52,6 +54,13 @@ export default function Login() {
             />
           )}
         </FormField>
+        {needsCode && (
+          <FormField label="6-digit code or recovery code">
+            {(p) => (
+              <Input {...p} name="code" maxLength={20} required autoFocus autoComplete="one-time-code" />
+            )}
+          </FormField>
+        )}
         {error && (
           <Alert variant="destructive" role="alert">
             <AlertDescription>{error}</AlertDescription>

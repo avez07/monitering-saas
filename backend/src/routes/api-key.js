@@ -110,7 +110,7 @@ export function apiKeyRoutes(store) {
     res.json(await store.list('agentConfig', { orgId: req.context.orgId }));
   });
   router.post('/agent-configs', ...guard, async (req, res) => {
-    const input = z.object({ name, settings: agentSettingsSchema.default({}) }).parse(req.body);
+    const input = z.object({ name, settings: agentSettingsSchema.prefault({}) }).parse(req.body);
     const { orgId } = req.context;
     assert(
       (await store.list('agentConfig', { orgId })).length < MAX_CONFIGS,

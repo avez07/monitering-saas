@@ -43,7 +43,7 @@ func AuthDetail(err error) string {
 		return "authenticated"
 	case errors.Is(err, ErrAuthFailed):
 		return ErrAuthFailed.Error()
-	case errors.Is(err, ErrCredentialsNotFound), errors.Is(err, ErrCredentialsMode):
+	case errors.Is(err, ErrCredentialsNotFound), errors.Is(err, ErrCredentialsMode), errors.Is(err, ErrHostNotAllowed):
 		return err.Error()
 	case errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err):
 		return "auth check failed: timed out"
@@ -63,6 +63,9 @@ func AuthDetail(err error) string {
 func QueryDB(ctx context.Context, s remote.Service, creds Credentials, metrics bool) ([]Metric, error) {
 	ctx, cancel := context.WithTimeout(ctx, dbTimeout)
 	defer cancel()
+	if !creds.mayConnect(s.Host) {
+		return nil, ErrHostNotAllowed
+	}
 	host := s.Host
 	if host == "" {
 		host = "127.0.0.1"

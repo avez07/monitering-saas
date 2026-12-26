@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -23,6 +24,9 @@ type Credentials struct {
 	Password string
 	Database string
 	SSLMode  string
+	// Hosts are the other machines this password may be sent to (HOST=, comma separated). This
+	// machine is always allowed.
+	Hosts string
 }
 
 // String hides the secret, so a credential printed by mistake leaks nothing.
@@ -35,6 +39,7 @@ func (c Credentials) GoString() string { return c.String() }
 var (
 	ErrCredentialsNotFound = errors.New("credentials not found")
 	ErrCredentialsMode     = errors.New("credentials file must be 0600")
+	ErrHostNotAllowed      = errors.New("password not sent: add this address as HOST= in the credentials")
 )
 
 const maxCredFile = 16 << 10
@@ -68,7 +73,7 @@ func (s *CredentialStore) Load(ref string) (Credentials, error) {
 	p := EnvPrefix(ref)
 	env := Credentials{
 		URL: getenv(p + "URL"), User: getenv(p + "USER"), Password: getenv(p + "PASSWORD"),
-		Database: getenv(p + "DATABASE"), SSLMode: getenv(p + "SSLMODE"),
+		Database: getenv(p + "DATABASE"), SSLMode: getenv(p + "SSLMODE"), Hosts: getenv(p + "HOST"),
 	}
 	// USER with PASSWORD is the documented form; PASSWORD alone is also accepted (a Redis
 	// server with only requirepass has no user name).
@@ -101,6 +106,25 @@ func (s *CredentialStore) Load(ref string) (Credentials, error) {
 		return Credentials{}, ErrCredentialsNotFound
 	}
 	return c, nil
+}
+
+// mayConnect reports whether the password may be sent to host. The host comes from the remote
+// settings, so it is not trusted: anyone able to change them could otherwise point the agent at
+// their own machine and collect the password. Only this machine and hosts named in the local
+// credentials are allowed. A local URL= names the destination itself.
+func (c Credentials) mayConnect(host string) bool {
+	if c.URL != "" || host == "" || strings.EqualFold(host, "localhost") {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return true
+	}
+	for _, h := range strings.Split(c.Hosts, ",") {
+		if strings.EqualFold(strings.TrimSpace(h), host) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseEnvFile reads KEY=VALUE lines (# comments, optional "export " and quotes).
@@ -139,6 +163,8 @@ func parseEnvFile(data []byte) Credentials {
 			c.Database = value
 		case "SSLMODE":
 			c.SSLMode = value
+		case "HOST":
+			c.Hosts = value
 		}
 	}
 	return c

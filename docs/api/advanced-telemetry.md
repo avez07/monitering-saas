@@ -148,6 +148,7 @@ VictoriaMetrics single-node, compose service `victoriametrics`, `-retentionPerio
 - **Where the agent looks for the secret,** in order:
   1. The environment variables `YUKTIOPS_CRED_<REF>_URL`, or `YUKTIOPS_CRED_<REF>_USER` together with `_PASSWORD` (plus optional `_DATABASE` and `_SSLMODE`). `<REF>` is upper-cased, with `-` replaced by `_`.
   2. The file `<configDir>/credentials.d/<ref>.env` with the keys `URL`, `USER`, `PASSWORD`, `DATABASE` and `SSLMODE`. On Unix the file must be mode 0600 or stricter; otherwise the detail is `credentials file must be 0600`.
+- **Where the password may go.** The agent sends a password only to its own machine (`127.0.0.1`, `::1`, `localhost`). For a database on another machine, list its address in the credentials: `HOST=db-1` (comma separated) or `YUKTIOPS_CRED_<REF>_HOST`, or give a full `URL`. Otherwise the detail is `password not sent: add this address as HOST= in the credentials`.
 - **Status detail strings** (never the secret): `authenticated`, `auth failed: wrong user or password`, `credentials not found`, `responding (password required)`.
 - **Least-privilege user per kind** (shown in the UI):
   - Redis: `ACL SETUSER yuktiops on >PASS +ping +info +client|list`

@@ -5,6 +5,7 @@ const has = (v) => v !== null && v !== undefined;
 /** Status key for StatusBadge: healthy | warning | unhealthy | unknown. */
 export function serverStatus(server) {
   if (!server) return 'unknown';
+  if (server.paused) return 'warning';
   if (server.status === 'never_connected') return 'unknown';
   if (server.status === 'offline') return 'unhealthy';
   const high = [server.cpu, server.memory, server.disk].some((v) => has(v) && v >= HIGH);
@@ -12,6 +13,7 @@ export function serverStatus(server) {
 }
 
 export function statusLabel(server) {
+  if (server?.paused) return 'Paused';
   const key = serverStatus(server);
   if (key === 'unknown') return 'Waiting for data';
   if (key === 'unhealthy') return 'Down';
@@ -20,6 +22,8 @@ export function statusLabel(server) {
 
 /** One plain sentence saying why a server needs attention (null when fine). */
 export function serverReason(server) {
+  if (server.paused)
+    return 'Above your plan limit, so its data is not saved. Upgrade to resume it.';
   if (server.status === 'never_connected')
     return 'Waiting for the first data. Check the connection steps.';
   if (server.status === 'offline') return 'Not reporting. Check that the agent is running.';

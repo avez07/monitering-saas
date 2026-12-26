@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useSession } from '@/lib/session';
+import TwoStep from './TwoStep';
 import { logoutAll, renameOrg, requestPasswordReset, resendVerification, useDo } from './api';
 
 function Verification({ user }) {
@@ -119,6 +120,8 @@ export default function Account() {
           <Verification user={user} />
         </CardContent>
       </Card>
+
+      <TwoStep user={user} />
 
       <Organization key={organization?.id} organization={organization} isAdmin={isAdmin} />
 

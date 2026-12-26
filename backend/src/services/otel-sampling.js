@@ -8,6 +8,10 @@ export const samplingSchema = z.object({
   logsMinSeverity: z.enum(SEVERITY_LEVELS).default('trace'),
 });
 export const DEFAULT_SAMPLING = samplingSchema.parse({});
+/** For updates: every field optional and without a default, so what was not sent keeps its stored value. */
+export const samplingPatchSchema = z.object(
+  Object.fromEntries(Object.entries(samplingSchema.shape).map(([key, field]) => [key, field.removeDefault().optional()])),
+);
 
 /** Stored sampling JSON (possibly partial or from an older version) -> a complete settings object. */
 export const normalizeSampling = (value) => {

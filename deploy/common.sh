@@ -26,11 +26,17 @@ need() { command -v "$1" >/dev/null 2>&1 || die "missing required command: $1"; 
 pgbr() { dc exec -T -u postgres db pgbackrest --stanza="$STANZA" "$@"; }
 # Read one KEY from the env file without sourcing it (values may contain shell metacharacters).
 env_value() { grep -E "^$1=" "$ENV_FILE" | tail -n1 | cut -d= -f2- || true; }
+# COMPOSE_OVERRIDE may live in the env file, so every shell and cron job uses the same compose files.
+if [ -z "${COMPOSE_OVERRIDE:-}" ] && [ -f "$ENV_FILE" ]; then
+  COMPOSE_OVERRIDE=$(env_value COMPOSE_OVERRIDE | tr -d "\"'\r")
+fi
 # Best-effort ping to a monitoring URL (healthchecks.io style). Never fails the caller.
 ping_url() { if [ -n "${1:-}" ]; then curl -fsS -m 10 --retry 2 -o /dev/null "$1" || true; fi; }
 
 # Worker role services (docker-compose.prod.yml); each has its own /healthz healthcheck.
-WORKER_SERVICES="worker-ingest worker-checks worker-alerts worker-notify worker-housekeeping"
+WORKER_SERVICES="worker-ingest worker-checks worker-alerts worker-notify worker-housekeeping worker-otel"
+# Stores the app needs before it can be healthy. deploy.sh handles db and pgbouncer itself.
+DATA_SERVICES="redis clickhouse victoriametrics"
 
 # wait_healthy <service> <timeout-seconds>: poll the container health status of every replica.
 wait_healthy() {
@@ -60,6 +66,10 @@ wait_healthy() {
 roll_to() {
   local tag=$1 svc
   export APP_TAG=$tag
+  for svc in $DATA_SERVICES; do
+    dc up -d --no-build "$svc" || return 1
+    wait_healthy "$svc" 120 || return 1
+  done
   dc up -d --no-build --no-deps pgbouncer || return 1
   dc up -d --no-build --no-deps api || return 1
   wait_healthy api 120 || return 1

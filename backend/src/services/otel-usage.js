@@ -4,7 +4,7 @@ import { config } from '../config.js';
 
 const GB = 1024 ** 3;
 /** Extra storage sold as a monthly add-on on paid plans. */
-export const STORAGE_PACK = { gb: 50, inrPaise: 49900, usdCents: 600 };
+export const STORAGE_PACK = { gb: 50, inrPaise: 49900 };
 export const MAX_STORAGE_PACKS = 20;
 /** Telemetry volume per calendar month (UTC), counted as uncompressed OTLP request bytes. Plans carry their
  * own `storageGb`; this table is only the fallback. */
@@ -19,7 +19,7 @@ export const quotaBytes = (planId, limitBytes) => quotaOverride ?? limitBytes ??
 /** The monthly limit of a plan plus bought packs. Packs count only on paid plans. */
 export function storageLimitBytes(plan, packs = 0) {
   const included = plan?.storageGb ? plan.storageGb * GB : (PLAN_QUOTA_BYTES[plan?.id] ?? PLAN_QUOTA_BYTES.free);
-  return included + (plan?.priceUsdCents > 0 ? packs * STORAGE_PACK.gb * GB : 0);
+  return included + (plan?.priceInrPaise > 0 ? packs * STORAGE_PACK.gb * GB : 0);
 }
 export const retentionDays = (planId) => PLAN_RETENTION_DAYS[planId] ?? PLAN_RETENTION_DAYS.free;
 

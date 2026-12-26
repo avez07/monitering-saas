@@ -144,7 +144,7 @@ function ChangePlanDialog({ open, onOpenChange, org, subscription, plans }) {
                 <SelectContent>
                   {plans.map((p) => (
                     <SelectItem key={p.id} value={p.id}>
-                      {p.name} · {formatCents(p.priceUsdCents)}/mo
+                      {p.name} · {formatCents(p.priceInrPaise)}/mo
                       {p.id === subscription?.planId ? ' (current)' : ''}
                     </SelectItem>
                   ))}

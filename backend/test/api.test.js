@@ -116,20 +116,14 @@ test('state-changing requests from another origin, or with no origin, are blocke
   assert.equal(login.status, 403);
 });
 
-test('one account locks after 10 failed logins even when attempts come from many IPs', async () => {
+test('10 failed logins lock that address out, not the owner signing in from elsewhere', async () => {
   const owner = await register(app, 'Lockout');
-  for (let i = 0; i < 10; i++) {
-    const attempt = await browser(app)
-      .post('/api/auth/login')
-      .set('X-Forwarded-For', `203.0.113.${i + 1}`)
-      .send({ email: owner.email, password: 'definitely-wrong' });
-    assert.equal(attempt.status, 401, `attempt ${i + 1}`);
-  }
-  const locked = await browser(app)
-    .post('/api/auth/login')
-    .set('X-Forwarded-For', '203.0.113.99')
-    .send({ email: owner.email, password: PASSWORD });
-  assert.equal(locked.status, 429);
+  const login = (ip, password) =>
+    browser(app).post('/api/auth/login').set('X-Forwarded-For', ip).send({ email: owner.email, password });
+  for (let i = 0; i < 10; i++)
+    assert.equal((await login('203.0.113.7', 'definitely-wrong')).status, 401, `attempt ${i + 1}`);
+  assert.equal((await login('203.0.113.7', PASSWORD)).status, 429);
+  assert.equal((await login('203.0.113.99', PASSWORD)).status, 200);
   // Other accounts are unaffected by someone else's lockout, so a shared proxy IP cannot lock everyone out.
   const other = await register(app, 'Bystander');
   const ok = await browser(app)

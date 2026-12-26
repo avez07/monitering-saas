@@ -1,3 +1,19 @@
+# Access log without credentials: no telemetry key or webhook secret, and one-time tokens masked in addresses.
+(safe_log) {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>headers>X-Yuktiops-Key delete
+				request>headers>X-Telegram-Bot-Api-Secret-Token delete
+				request>headers>Referer delete
+				request>uri regexp "(/invite/|/api/invites/|token=)[^/?&]+" "${1}REDACTED"
+			}
+		}
+	}
+}
+
 # The API runs as 2+ replicas (docker-compose.prod.yml "api"). Docker DNS returns one A record per running
 # replica; "dynamic a" re-resolves every 5 s so scaling and rolling restarts are picked up without a reload.
 # Connection failures are retried on another replica (lb_try_*), and a replica that fails is skipped for
@@ -63,10 +79,7 @@
 	request_body /api/* {
 		max_size 256KB
 	}
-	log {
-		output stdout
-		format json
-	}
+	import safe_log
 }
 
 # Agent endpoint + health checks. Agents send gzip bodies; the API enforces its own limits.
@@ -85,10 +98,7 @@
 			response_header_timeout 30s
 		}
 	}
-	log {
-		output stdout
-		format json
-	}
+	import safe_log
 }
 
 # OpenTelemetry ingest (Phase 18): customers point OTEL_EXPORTER_OTLP_ENDPOINT here. Only the three OTLP/HTTP
@@ -112,10 +122,7 @@
 	handle {
 		respond 404
 	}
-	log {
-		output stdout
-		format json
-	}
+	import safe_log
 }
 
 # Agent installer: "curl -fsSL https://get.yuktiops.com | sudo bash". GET_DOMAIN=get.yuktiops.com. Every path
@@ -127,10 +134,7 @@
 	header Content-Type "text/x-shellscript; charset=utf-8"
 	header Cache-Control "no-cache"
 	file_server
-	log {
-		output stdout
-		format json
-	}
+	import safe_log
 }
 
 # Agent release files: https://downloads.yuktiops.com/agent/latest.json and /agent/v<version>/<file>.
@@ -150,10 +154,7 @@
 	handle {
 		respond 404
 	}
-	log {
-		output stdout
-		format json
-	}
+	import safe_log
 }
 
 # Documentation and marketing site (Astro build). DOCS_DOMAIN=doc.yuktiops.com. Static only, no API access.
@@ -177,8 +178,5 @@
 		rewrite * /404.html
 		file_server
 	}
-	log {
-		output stdout
-		format json
-	}
+	import safe_log
 }

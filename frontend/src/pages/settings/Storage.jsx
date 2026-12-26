@@ -99,7 +99,7 @@ function Limit({ data }) {
   const removing = packs < data.packs;
   const newLimit = data.includedBytes + packs * pack.gb * 1024 ** 3;
   const apply = () => save.mutate(packs, { onSuccess: () => setConfirming(false) });
-  const price = (n) => `${money(n * pack.inrPaise, 'INR')} (${money(n * pack.usdCents, 'USD')})`;
+  const price = (n) => money(n * pack.inrPaise);
 
   return (
     <Card className="surface card-accent">

@@ -292,13 +292,13 @@ test('admin:create promotes or creates (generated password), admin:revoke remove
 });
 
 test('MRR: plan price per month, annual at 10/12, plus extra servers', () => {
-  const pro = { priceUsdCents: 2900, includedServers: 10, extraServerUsdCents: 250 };
+  const pro = { priceInrPaise: 2900, includedServers: 10, extraServerInrPaise: 250 };
   assert.equal(monthlyCents({ interval: 'monthly' }, pro, 12), 2900 + 500);
   assert.equal(monthlyCents({ interval: 'annual' }, pro, 3), Math.round(29000 / 12));
   assert.equal(
     monthlyCents(
       { interval: 'monthly' },
-      { priceUsdCents: 0, includedServers: 2, extraServerUsdCents: 0 },
+      { priceInrPaise: 0, includedServers: 2, extraServerInrPaise: 0 },
       9,
     ),
     0,

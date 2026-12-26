@@ -148,11 +148,11 @@ test('one key registers several servers; the plan limit is enforced even for sim
   // Whichever install lost the race can now be retried; machines that already registered just reconnect.
   const retried = [];
   for (const n of [1, 2, 3, 4]) retried.push((await enroll(key, n)).status);
-  assert.deepEqual(retried.map((s) => s).sort(), [200, 201, 201, 201]);
+  assert.deepEqual([...retried].sort(), [200, 201, 201, 402], 'Starter has 3 slots; a 4th must be bought');
   const resources = (await store.list('monitoredResource', { orgId: owner.orgId })).filter(
     (r) => r.type === 'server',
   );
-  assert.equal(resources.length, 4);
+  assert.equal(resources.length, 3);
   assert.ok(resources.every((r) => r.projectId === owner.project.id));
 });
 

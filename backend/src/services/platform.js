@@ -1,6 +1,6 @@
 import { config } from '../config.js';
 import { assert } from '../lib/errors.js';
-import { planLimit } from './limits.js';
+import { serverLimit } from './limits.js';
 import { downgradeProblems } from './billing.js';
 import * as agentConfig from './agent-config.js';
 import { readUsage, quotaBytes, storageLimitBytes } from './otel-usage.js';
@@ -38,14 +38,14 @@ export function platformAudit(store, admin, action, targetType, targetId, detail
 
 // ---------------------------------------------------------------- overview
 
-/** Monthly value of one subscription in USD cents: plan price (annual = 10 months / 12) plus extra servers. */
+/** Monthly value of one subscription in paise (the `*Cents` names are historical): plan price (annual = 10 months / 12) plus extra servers. */
 export function monthlyCents(subscription, plan, servers = 0) {
-  if (!plan || plan.priceUsdCents <= 0) return 0;
-  const extra = Math.max(0, servers - plan.includedServers) * plan.extraServerUsdCents;
+  if (!plan || plan.priceInrPaise <= 0) return 0;
+  const extra = Math.max(0, servers - plan.includedServers) * plan.extraServerInrPaise;
   const base =
     subscription.interval === 'annual'
-      ? Math.round((plan.priceUsdCents * 10) / 12)
-      : plan.priceUsdCents;
+      ? Math.round((plan.priceInrPaise * 10) / 12)
+      : plan.priceInrPaise;
   return base + extra;
 }
 
@@ -133,6 +133,14 @@ export async function overview(store, now = Date.now()) {
     store,
     subscriptions.map((s) => s.orgId),
   );
+  const extras = new Map(
+    (
+      await store.client.organization.findMany({
+        where: { extraServers: { gt: 0 } },
+        select: { id: true, extraServers: true },
+      })
+    ).map((o) => [o.id, o.extraServers]),
+  );
   // MRR counts subscriptions billed by a payment provider; provider-less paid plans (comped by staff,
   // or the dev mock provider) are reported separately so they never inflate revenue.
   let mrrCents = 0;
@@ -140,7 +148,8 @@ export async function overview(store, now = Date.now()) {
   let comped = 0;
   const mrrByPlan = {};
   for (const s of subscriptions) {
-    const cents = monthlyCents(s, planById.get(s.planId), servers.get(s.orgId) ?? 0);
+    const plan = planById.get(s.planId);
+    const cents = monthlyCents(s, plan, (plan?.includedServers ?? 0) + (extras.get(s.orgId) ?? 0));
     if (s.provider) {
       mrrCents += cents;
       mrrByPlan[s.planId] = (mrrByPlan[s.planId] ?? 0) + cents;
@@ -156,7 +165,7 @@ export async function overview(store, now = Date.now()) {
     const key = createdAt.toISOString().slice(0, 10);
     if (days.has(key)) days.set(key, days.get(key) + 1);
   }
-  const order = plans.sort((a, b) => a.priceUsdCents - b.priceUsdCents).map((p) => p.id);
+  const order = plans.sort((a, b) => a.priceInrPaise - b.priceInrPaise).map((p) => p.id);
   const counts = new Map(byPlan.map((r) => [r.planId, r._count._all]));
   return {
     totals: { orgs, suspended, users, activeAgents, monitors },
@@ -310,7 +319,7 @@ export async function orgDetail(store, id) {
         take: 50,
         include: { admin: { select: { email: true } } },
       }),
-      db.subscriptionPlan.findMany({ orderBy: { priceUsdCents: 'asc' } }),
+      db.subscriptionPlan.findMany({ orderBy: { priceInrPaise: 'asc' } }),
     ]);
   const servers = (await serverCounts(store, [id])).get(id) ?? 0;
   const plan = subscription?.plan ?? null;
@@ -324,15 +333,15 @@ export async function orgDetail(store, id) {
     /* Redis unavailable: the page shows "unknown" */
   }
   const limit = (key, fallback) => {
-    const value = plan ? (key === 'servers' ? planLimit(plan, 'servers') : plan[fallback]) : null;
-    return Number.isFinite(value) ? value : null; // null = unlimited (paid plans can add servers)
+    const value = plan ? (key === 'servers' ? serverLimit(plan, org) : plan[fallback]) : null;
+    return Number.isFinite(value) ? value : null;
   };
   return {
     organization: org,
     members: members.map((m) => ({ id: m.id, role: m.role, createdAt: m.createdAt, user: m.user })),
     subscription: subscription && { ...subscription, plan: undefined },
     plan,
-    monthlyCents: subscription ? monthlyCents(subscription, plan, servers) : 0,
+    monthlyCents: subscription && plan ? monthlyCents(subscription, plan, serverLimit(plan, org)) : 0,
     invoices,
     agents,
     monitors,
@@ -352,7 +361,7 @@ export async function orgDetail(store, id) {
     plans: plans.map((p) => ({
       id: p.id,
       name: p.name,
-      priceUsdCents: p.priceUsdCents,
+      priceInrPaise: p.priceInrPaise,
       includedServers: p.includedServers,
     })),
   };
@@ -412,7 +421,8 @@ export async function changePlan(store, admin, orgId, { planId, periodEnd, note 
       planId: plan.id,
       status: 'active',
       periodEnd: end,
-      cancelAtPeriodEnd: false,
+      // Without a payment provider nothing renews it, so it ends on that date.
+      cancelAtPeriodEnd: plan.id !== 'free' && !current?.providerSubscriptionId,
       pastDueSince: null,
     };
     await dropLapsedStorage(tx, current);
@@ -420,7 +430,7 @@ export async function changePlan(store, admin, orgId, { planId, periodEnd, note 
       ? await tx.update('subscription', current.id, fields)
       : await tx.create('subscription', { orgId, interval: 'monthly', ...fields });
     // Storage add-ons end on the Free plan.
-    if (plan.id === 'free') await tx.update('organization', orgId, { storagePacks: 0 });
+    if (plan.id === 'free') await tx.update('organization', orgId, { storagePacks: 0, extraServers: 0 });
     const action = current?.planId === plan.id ? 'org.plan_extended' : 'org.plan_changed';
     await platformAudit(tx, admin, action, 'organization', orgId, {
       from: current?.planId ?? null,

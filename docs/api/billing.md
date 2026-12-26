@@ -1,7 +1,7 @@
 # Billing API
 
 Base path `/api`. Session cookie + CSRF like every dashboard route. Owner = changes; admin = read-only; viewer = no access (except `GET /api/storage`, open to every member).
-Money is always integer minor units (USD cents, INR paise). Plan state changes only through verified provider webhooks (or `BILLING_DEV_MODE`), never from client input.
+Money is always integer minor units (INR paise). Plan state changes only through verified provider webhooks (or `BILLING_DEV_MODE`), never from client input.
 
 ## GET /api/billing  (owner, admin)
 
@@ -10,13 +10,13 @@ Money is always integer minor units (USD cents, INR paise). Plan state changes o
   "plans": [ { "id": "starter", "name": "Starter", "priceUsdCents": 900, "priceInrPaise": 59900,
                "includedServers": 3, "monitors": 25, "members": 3, "alertRules": 20, "retentionDays": 30, "storageGb": 10, "...": "other plan fields" } ],
   "subscription": { "planId": "pro", "status": "active|past_due|cancelled|trialing", "interval": "monthly|annual",
-                    "periodEnd": "ISO", "cancelAtPeriodEnd": false, "provider": "stripe|razorpay|null",
-                    "currency": "USD|INR|null", "pastDueSince": "ISO|null" },
+                    "periodEnd": "ISO", "cancelAtPeriodEnd": false, "provider": "razorpay|null",
+                    "currency": "INR|null", "pastDueSince": "ISO|null" },
   "invoices": [ { "number": "...", "amount": 70800, "subtotal": 59900, "tax": 10782, "taxRate": 0.18,
                   "currency": "INR", "status": "paid|failed|simulated", "provider": "razorpay",
                   "periodStart": "ISO", "periodEnd": "ISO", "url": "hosted invoice url or null", "createdAt": "ISO" } ],
   "provider": "mock",
-  "providers": { "razorpay": { "configured": true, "currency": "INR" }, "stripe": { "configured": false, "currency": "USD" } },
+  "providers": { "razorpay": { "configured": true, "currency": "INR" } },
   "devMode": false,
   "gst": { "rate": 0.18 },
   "graceDays": 7,
@@ -30,14 +30,14 @@ Money is always integer minor units (USD cents, INR paise). Plan state changes o
 ## Storage (monthly limit and add-on packs)
 "Storage" is the volume of OTLP data (traces, logs including container logs, app metrics) accepted per calendar month (UTC), counted as uncompressed request bytes. 1 GB = 1024^3 bytes. See `docs/api/apps.md` section 1 for what ingest does at the limit.
 
-**Monthly limit** = the plan's `storageGb` + `packs` x 50 GB. Packs count only on paid plans (`priceUsdCents > 0`).
+**Monthly limit** = the plan's `storageGb` + `packs` x 50 GB. Packs count only on paid plans (`priceInrPaise > 0`).
 
 | Plan | Free | Starter | Pro | Business |
 |---|---|---|---|---|
 | `storageGb` | 1 | 10 | 50 | 250 |
 
 - `storageGb` is a `SubscriptionPlan` column (default 1). `PLAN_QUOTA_BYTES` in `services/otel-usage.js` is only the fallback when a plan has no value. `setQuotaOverride` (tests, emergency tuning) replaces the enforced limit for every plan.
-- A pack is `{ "gb": 50, "inrPaise": 49900, "usdCents": 600 }` per month, at most 20 per organization (`Organization.storagePacks`). Nothing charges for packs yet: no provider call and no invoice.
+- A pack is `{ "gb": 50, "inrPaise": 49900 }` per month, at most 20 per organization (`Organization.storagePacks`). Nothing charges for packs yet: no provider call and no invoice.
 - A change to the pack count drops the cached limit, so it applies to the next telemetry request.
 - Moving to Free sets `storagePacks` to 0: immediate downgrade, dev change, provider cancellation, dunning and a staff plan change. A downgrade scheduled for period end keeps the packs until the subscription actually becomes Free. A switch between paid plans keeps them. A cancelled subscription that has passed its period end also loses them when it is given a plan again. Quota warning emails (80%, 100%) are sent again after the limit changes. The removal has no audit entry of its own.
 
@@ -55,7 +55,7 @@ Money is always integer minor units (USD cents, INR paise). Plan state changes o
   "percent": 6.7,
   "packs": 1,
   "maxPacks": 20,
-  "pack": { "gb": 50, "inrPaise": 49900, "usdCents": 600 },
+  "pack": { "gb": 50, "inrPaise": 49900 },
   "dailyAverageBytes": 780903145,
   "projectedBytes": 24207997487,
   "projectedPercent": 37.6,
@@ -91,16 +91,14 @@ Body (strict) `{ "packs": 0..20, "note": "optional, max 500" }`. Grants or remov
 Body (all optional strings): `legalName, email, country (ISO-2), state (2-digit GST state code, India), gstin, address`. GSTIN is validated (15 chars) and optional. Returns the saved profile. `GET /api/billing/profile` (owner, admin) returns it.
 
 ## POST /api/billing/checkout  (owner)
-Body `{ "planId": "pro", "interval": "monthly|annual" (default monthly), "currency": "USD|INR" }`.
-- Paid plan, nothing active -> `{ "url": "https://..." }` (Stripe Checkout / Razorpay subscription page). Redirect the browser there. Return pages are `APP_URL/settings/billing?checkout=success|cancelled`.
+Body `{ "planId": "pro", "interval": "monthly|annual" (default monthly), "currency": "INR" }`.
+- Paid plan, nothing active -> `{ "url": "https://..." }` (older Razorpay subscriptions; new purchases return `{ "razorpay": {...} }`). Redirect the browser there. Return pages are `APP_URL/settings/billing?checkout=success|cancelled`.
 - Paid plan while a paid subscription exists (same provider/currency) -> plan is changed through the provider: `{ "pending": true, "message": "..." }`; the new plan appears after the provider webhook (refresh in a few seconds).
 - `planId: "free"` -> downgrade: with a paid subscription it is cancelled at period end `{ "scheduled": true, "effectiveAt": "ISO" }`; without one the switch is immediate `{ "switched": true }`.
 - Errors: `503 {error:"Payments are not configured yet."}`; `400` plain-language over-limit message (below); `409` different provider/currency already active (cancel first); `404` unknown plan.
 
 Downgrade over limit (400, `reason: "plan_limits_exceeded"`): `Your Starter plan allows 3 servers, but you have 5. Remove 2 servers, 1 website check before switching.`
 
-## POST /api/billing/portal  (owner)
-Stripe customer portal (card, invoices, cancel) -> `{ "url" }`. `400` if the account is not on Stripe (Razorpay has no portal; use cancel), `503` if unconfigured.
 
 ## POST /api/billing/cancel  (owner)
 Cancel at period end. Returns the subscription row (`cancelAtPeriodEnd: true`). Access continues until `periodEnd`, then the account moves to Free automatically.
@@ -112,4 +110,4 @@ Cancel at period end. Returns the subscription row (`cancelAtPeriodEnd: true`). 
 Failed payment -> subscription `past_due`, `pastDueSince` set, owner emailed. After 7 days with no successful payment the account is moved to Free (existing data kept; new additions blocked above Free limits). A later successful payment on the same subscription restores `active`.
 
 ## Webhooks (not for the frontend)
-`POST /api/webhooks/stripe`, `POST /api/webhooks/razorpay` - raw body, signature verified, idempotent per (provider, event id).
+`POST /api/webhooks/razorpay` - raw body, signature verified, idempotent per (provider, event id).

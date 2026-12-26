@@ -5,6 +5,7 @@ import { computeGst, planSubtotal, gstRate } from './billing-tax.js';
 import { getProviders } from './billing-providers/index.js';
 import { onPlanChanged } from './agent-config.js';
 import { dropLapsedStorage, resetStorageIfFree } from './storage.js';
+import { getRedis } from '../lib/redis.js';
 
 export const GRACE_DAYS = 7;
 const DAY = 86400000;
@@ -12,7 +13,7 @@ const DAY = 86400000;
 /** Dev-only provider behind /api/billing/change (BILLING_DEV_MODE). It never charges anything. */
 export const billingProvider = {
   name: 'mock',
-  async changeSubscription(store, orgId, plan, interval, currency = 'INR') {
+  async changeSubscription(store, orgId, plan, interval) {
     const subscription = await store.find('subscription', { orgId });
     const periodEnd = new Date(Date.now() + (interval === 'annual' ? 365 : 30) * DAY);
     await dropLapsedStorage(store, subscription);
@@ -26,8 +27,7 @@ export const billingProvider = {
     });
     const mult = interval === 'annual' ? 10 : 1;
     const base = { orgId, number: `MOCK-${Date.now()}`, status: 'simulated', provider: 'mock', periodStart: new Date(), periodEnd };
-    if (currency === 'USD') return store.create('invoice', { ...base, amount: plan.priceUsdCents * mult, currency: 'USD' });
-    // INR is the default: GST on top (only when GST_ENABLED), split into CGST+SGST or IGST by the customer's state.
+    // Rupees only: GST on top (only when GST_ENABLED), split into CGST+SGST or IGST by the customer's state.
     const profile = await store.find('billingProfile', { orgId });
     const gst = computeGst(plan.priceInrPaise * mult, profile || {});
     return store.create('invoice', {
@@ -285,7 +285,7 @@ async function applyEvent(tx, db, event, after) {
         providerId: `${event.provider}:failed:${event.eventId}`,
         provider: event.provider,
         amount: i.total || 0,
-        currency: i.currency || subscription.currency || 'USD',
+        currency: i.currency || subscription.currency || 'INR',
         status: 'failed',
       });
       if (
@@ -352,8 +352,86 @@ export async function processProviderEvent(db, event) {
 // ---------------------------------------------------------------- Razorpay orders (prepaid period)
 
 /** What an INR plan costs for one period, GST included. Always computed here, never taken from the browser. */
-export const razorpayOrderTotals = (plan, interval, profile) =>
-  computeGst(planSubtotal(plan, 'INR', interval), profile || {});
+export const razorpayOrderTotals = (plan, interval, profile, extraServers = 0) =>
+  computeGst(planSubtotal(plan, interval) + extraServerPrice(plan, interval) * extraServers, profile || {});
+
+/** One extra server for a whole period (a year costs 10 months, like the plan). */
+export const extraServerPrice = (plan, interval) => plan.extraServerInrPaise * (interval === 'annual' ? 10 : 1);
+
+/**
+ * One extra server from now to the end of the paid period, before GST. Time paid beyond one period (an early
+ * renewal) is charged in full too, so the factor can be above 1.
+ */
+export function extraServerPriceNow(plan, subscription, now = new Date()) {
+  const period = (subscription.interval === 'annual' ? 365 : 30) * DAY;
+  const left = Math.max(0, new Date(subscription.periodEnd) - now);
+  return Math.round((extraServerPrice(plan, subscription.interval) * left) / period);
+}
+
+/** Extra servers can be bought on a running prepaid paid plan. */
+export const canBuyServers = (plan, subscription, now = new Date()) =>
+  Boolean(
+    plan?.extraServerInrPaise > 0 &&
+      subscription.provider === 'razorpay' &&
+      !subscription.providerSubscriptionId &&
+      new Date(subscription.periodEnd) > now,
+  );
+
+/** A paid "extra servers" order: add the slots once, with an invoice. The plan's end date does not move. */
+async function applyServerPurchase(db, { order, payment }) {
+  const { orgId } = order.notes;
+  const quantity = Number(order.notes.quantity);
+  const eventId = `order:${order.id}`;
+  const seen = () => db.find('webhookEvent', { provider: 'razorpay', eventId });
+  if (await seen()) return true;
+  const total = order.amount;
+  const subtotal = Number(order.notes.subtotal) || Math.round(total / (1 + gstRate()));
+  try {
+    await db.transaction(async (tx) => {
+      await tx.create('webhookEvent', {
+        id: `razorpay:${eventId}`,
+        orgId,
+        provider: 'razorpay',
+        eventId,
+        type: 'servers.purchased',
+        payload: { quantity },
+      });
+      const org = await tx.find('organization', { id: orgId });
+      await tx.update('organization', orgId, { extraServers: org.extraServers + quantity });
+      const subscription = await tx.find('subscription', { orgId });
+      const profile = await tx.find('billingProfile', { orgId });
+      await tx.create('invoice', {
+        orgId,
+        number: `RZP-${payment.id}`,
+        amount: total,
+        subtotal,
+        tax: total - subtotal,
+        taxRate: subtotal ? Math.round(((total - subtotal) / subtotal) * 10000) / 10000 : 0,
+        taxBreakdown: computeGst(subtotal, profile || {}).breakdown,
+        customerGstin: profile?.gstin || null,
+        currency: 'INR',
+        status: 'paid',
+        provider: 'razorpay',
+        periodStart: new Date(),
+        periodEnd: subscription.periodEnd,
+        url: null,
+      });
+      await tx.create('payment', {
+        orgId,
+        providerId: payment.id,
+        provider: 'razorpay',
+        amount: total,
+        currency: 'INR',
+        status: 'succeeded',
+      });
+    });
+  } catch (error) {
+    if ((error.code === 'P2002' || error.code === 'P2034') && (await seen())) return true;
+    throw error;
+  }
+  await planChanged(db, orgId);
+  return true;
+}
 
 /**
  * A paid Razorpay order -> plan active for one period (30 days, or 365 for annual). Safe to call from both the
@@ -362,10 +440,23 @@ export const razorpayOrderTotals = (plan, interval, profile) =>
  */
 export async function applyRazorpayOrderPayment(db, { order, payment }) {
   const notes = order?.notes || {};
+  if (notes.kind === 'servers') return notes.orgId ? applyServerPurchase(db, { order, payment }) : false;
   if (!notes.orgId || !notes.planId) return false;
   const interval = notes.interval === 'annual' ? 'annual' : 'monthly';
   const now = new Date();
-  const periodEnd = new Date(now.getTime() + (interval === 'annual' ? 365 : 30) * DAY);
+  // Renewing the same prepaid plan early adds to the time already paid for. A second delivery of the same
+  // order (verify step, then webhook) reuses the end date the first one set.
+  const subscription = await db.find('subscription', { orgId: notes.orgId });
+  const applied = await db.find('webhookEvent', { provider: 'razorpay', eventId: `order:${order.id}` });
+  const paidUntil = subscription?.periodEnd ? new Date(subscription.periodEnd) : null;
+  const renewal =
+    subscription?.planId === notes.planId &&
+    subscription.provider === 'razorpay' &&
+    !subscription.providerSubscriptionId &&
+    paidUntil > now;
+  const start = !applied && renewal ? paidUntil : now;
+  const periodEnd =
+    applied && paidUntil ? paidUntil : new Date(start.getTime() + (interval === 'annual' ? 365 : 30) * DAY);
   const total = order.amount;
   const subtotal = Number(notes.subtotal) || Math.round(total / (1 + gstRate()));
   const base = {
@@ -383,6 +474,11 @@ export async function applyRazorpayOrderPayment(db, { order, payment }) {
     eventId: `order:${order.id}`,
     cancelAtPeriodEnd: true, // prepaid: it ends on periodEnd unless the owner pays again
   });
+  // The new period has exactly the extra servers that were paid for with it.
+  if (!applied) {
+    await db.update('organization', notes.orgId, { extraServers: Number(notes.extraServers) || 0 });
+    await planChanged(db, notes.orgId);
+  }
   await processProviderEvent(db, {
     ...base,
     type: 'invoice.paid',
@@ -393,7 +489,7 @@ export async function applyRazorpayOrderPayment(db, { order, payment }) {
       subtotal,
       tax: total - subtotal,
       currency: 'INR',
-      periodStart: now,
+      periodStart: start,
       periodEnd,
       url: null,
       paymentId: payment.id,
@@ -404,12 +500,45 @@ export async function applyRazorpayOrderPayment(db, { order, payment }) {
 
 // ---------------------------------------------------------------- dunning
 
+/**
+ * Email owners 7 days and 1 day before a plan that will not renew by itself ends. Redis remembers what was
+ * sent for that end date, so the hourly run sends each reminder once; renewing moves the date and re-arms it.
+ */
+export async function sendRenewalReminders(db, now = new Date()) {
+  const rows = await db.list('subscription', {
+    cancelAtPeriodEnd: true,
+    planId: { not: 'free' },
+    periodEnd: { gt: now, lt: new Date(now.getTime() + 7 * DAY) },
+  });
+  let sent = 0;
+  for (const row of rows) {
+    const end = new Date(row.periodEnd);
+    const stage = end - now <= DAY ? 1 : 7;
+    const key = `remind:${row.orgId}:${end.getTime()}:${stage}`;
+    if (!(await getRedis().set(key, '1', 'EX', 30 * 86400, 'NX'))) continue;
+    const when = end.toLocaleDateString('en-IN', { dateStyle: 'long', timeZone: 'Asia/Kolkata' });
+    try {
+      await mailOwner(db, row.orgId, `Your YuktiOps plan ends on ${when}`, [
+        `Your paid plan ends on ${when}. Renew in Plan & billing to keep everything running.`,
+        'If it ends, your account moves to the Free plan: extra servers and website checks are paused and',
+        'Slack, Discord and webhook alerts stop. Nothing is deleted by pausing.',
+      ]);
+      sent++;
+    } catch (error) {
+      await getRedis().del(key); // try again next hour
+      console.error(`[billing] reminder for ${row.orgId}: ${error.message}`);
+    }
+  }
+  return sent;
+}
+
 /** Move subscriptions whose grace period has ended to Free. Run hourly by the worker. */
 export async function runDunning(db, now = new Date()) {
-  // Prepaid Razorpay periods (no provider subscription) simply end.
+  await sendRenewalReminders(db, now);
+  // Prepaid Razorpay and staff-granted periods (no provider subscription) simply end.
   const lapsed = await db.list('subscription', {
-    provider: 'razorpay',
     providerSubscriptionId: null,
+    cancelAtPeriodEnd: true,
     planId: { not: 'free' },
     periodEnd: { lt: now },
   });

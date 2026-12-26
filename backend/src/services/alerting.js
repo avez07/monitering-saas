@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { metricSources, subjectLoaders, templates, DEFAULT_TEMPLATE_KEYS, normalizeRule, ruleSummary } from './alert-metrics.js';
 import { ensureResource } from './checks.js';
 import { enqueueDelivery } from '../queues/notify.js';
+import { monitorLimits } from './limits.js';
 
 export const RECOVERY_MS = 60000; // an alert only closes after the problem stayed gone this long
 const OPEN = ['pending', 'firing', 'acknowledged'];
@@ -153,7 +154,10 @@ async function loadSubjects(store, orgId) {
   const servers = resources
     .filter((r) => r.type === 'server' && r.agentId && agentById.has(r.agentId))
     .map((resource) => ({ kind: 'server', resource, agent: agentById.get(resource.agentId) }));
-  const monitors = await client.uptimeMonitor.findMany({ where: { orgId, enabled: true } });
+  const paused = new Set((await monitorLimits(store, orgId)).paused);
+  const monitors = (await client.uptimeMonitor.findMany({ where: { orgId, enabled: true } })).filter(
+    (m) => !paused.has(m.id),
+  );
   const resourceOf = new Map(resources.filter((r) => r.type === 'uptime').map((r) => [r.externalId, r]));
   const websites = [];
   for (const monitor of monitors) {

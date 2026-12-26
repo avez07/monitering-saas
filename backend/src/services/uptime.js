@@ -8,7 +8,7 @@ export function isPublicAddress(address) {
   if (isIP(address) === 6)
     // Global unicast only. Exclude documentation (2001:db8), Teredo (2001:0::/32) and 6to4 (2002::/16),
     // which can embed or tunnel to private IPv4 addresses.
-    return /^[23][0-9a-f]{3}:/i.test(address) && !/^(2001:(db8|0*0):|2002:)/i.test(address);
+    return /^[23][0-9a-f]{3}:/i.test(address) && !/^(2001:(db8|0*):|2002:)/i.test(address);
   if (isIP(address) !== 4) return false;
   const [a, b, c] = address.split('.').map(Number);
   return !(
@@ -80,10 +80,9 @@ export const errorCode = codeOf;
  * Returns { status, headers, body, latencyMs, certificateExpiresAt }; throws an Error whose `.code` is short.
  */
 export async function safeRequest(target, options = {}) {
+  let { headers = {}, body } = options;
   const {
     method = 'GET',
-    headers = {},
-    body,
     timeoutMs = 8000,
     maxBytes = 0,
     maxRedirects = 0,
@@ -94,7 +93,14 @@ export async function safeRequest(target, options = {}) {
     const result = await once(current, { method, headers, body, timeoutMs, maxBytes });
     const location = result.headers.location;
     if (result.status >= 300 && result.status < 400 && location && hop < maxRedirects) {
-      current = new URL(location, current).toString();
+      const next = new URL(location, current);
+      const from = new URL(current);
+      // The customer's headers and body (often with an API key) stay with the host they were written for.
+      if (next.host !== from.host || (from.protocol === 'https:' && next.protocol !== 'https:')) {
+        headers = {};
+        body = undefined;
+      }
+      current = next.toString();
       continue;
     }
     return { ...result, latencyMs: Math.round(performance.now() - started) };
@@ -110,6 +116,11 @@ async function once(
 
   return new Promise((resolve, reject) => {
     const transport = url.protocol === 'https:' ? https : http;
+    let deadline;
+    const fail = (error) => {
+      clearTimeout(deadline);
+      reject(Object.assign(new Error(codeOf(error)), { code: codeOf(error) }));
+    };
 
     const request = transport.request(
       url,
@@ -132,8 +143,6 @@ async function once(
         const chunks = [];
         let size = 0;
         let completed = false;
-        // console.log(body)
-
         const certificate = response.socket.getPeerCertificate?.();
 
         const certificateExpiresAt = certificate?.valid_to
@@ -145,9 +154,9 @@ async function once(
         const done = () => {
           if (completed) return;
           completed = true;
+          clearTimeout(deadline);
 
           const responseBody = getBody();
-console.log('headers:', headers);
           resolve({
             status: response.statusCode,
             headers: response.headers,
@@ -164,39 +173,36 @@ console.log('headers:', headers);
           }
 
           size += chunk.length;
+          // Enough has been read: never download the rest of a large or endless response.
+          if (size > maxBytes) {
+            done();
+            response.destroy();
+          }
         });
 
         response.on('end', done);
 
-        response.on('aborted', () => {
-          console.error('Response aborted');
-          done();
-        });
-
-        response.on('error', (error) => {
-          console.error('Response error:', error);
-          done();
-        });
+        response.on('aborted', done);
+        response.on('error', done);
 
         response.on('close', done);
       },
     );
 
-    request.on('error', (error) => {
-      console.error('Request error:', error);
-
-      reject(
-        Object.assign(new Error(codeOf(error)), {
-          code: codeOf(error),
-        }),
-      );
-    });
+    request.on('error', fail);
 
     request.on('timeout', () => {
       request.destroy(
         Object.assign(new Error('timeout'), { code: 'timeout' }),
       );
     });
+
+    // `timeout` above only fires on an idle socket; this is the limit for the whole exchange.
+    deadline = setTimeout(() => {
+      const error = Object.assign(new Error('timeout'), { code: 'timeout' });
+      fail(error);
+      request.destroy(error);
+    }, timeoutMs);
 
     request.end(body ?? undefined);
   });

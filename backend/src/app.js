@@ -102,7 +102,7 @@ export function createApp(store, limits) {
   secured.use(connectionRoutes(store));
   secured.use(teamRoutes(store, limits));
   secured.use(alertRoutes(store, limits));
-  secured.use(contactRoutes(store));
+  secured.use(contactRoutes(store, limits));
   secured.use(websiteRoutes(store, limits));
   secured.use(containerRoutes(store));
   secured.use(serviceRoutes(store));

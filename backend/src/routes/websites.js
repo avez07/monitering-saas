@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { assert, HttpError } from '../lib/errors.js';
 import { canEdit, audit } from '../services/auth.js';
-import { enforceCount, entitlements } from '../services/limits.js';
+import { enforceCount, entitlements, monitorLimits } from '../services/limits.js';
 import { resolveTarget } from '../services/uptime.js';
 import { registrableDomain } from '../services/rdap.js';
 import { trySyncMonitor, tryRemoveMonitor } from '../queues/checks.js';
@@ -217,8 +217,9 @@ export function websiteRoutes(store, limits) {
     const monitors = (await store.list('uptimeMonitor', { orgId: org(req) })).sort((a, b) => a.createdAt - b.createdAt);
     const uptime = await uptimeFor(org(req), monitors.map((m) => m.id), new Date(Date.now() - 86400000));
     const { plan } = await entitlements(store, org(req));
+    const paused = new Set((await monitorLimits(store, org(req))).paused);
     res.json({
-      items: monitors.map((m) => present(m, uptime(m.id))),
+      items: monitors.map((m) => ({ ...present(m, uptime(m.id)), paused: paused.has(m.id) })),
       limits: { used: monitors.length, max: plan.monitors, minIntervalSeconds: plan.minCheckIntervalSeconds },
     });
   });

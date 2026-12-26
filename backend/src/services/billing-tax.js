@@ -22,7 +22,7 @@ export function computeGst(subtotal, profile = {}, company = config) {
 }
 
 /** Subtotal for a plan in the given currency and billing interval (annual = 10 x monthly). */
-export function planSubtotal(plan, currency, interval) {
-  const monthly = currency === 'INR' ? plan.priceInrPaise : plan.priceUsdCents;
+export function planSubtotal(plan, interval) {
+  const monthly = plan.priceInrPaise;
   return interval === 'annual' ? monthly * 10 : monthly;
 }

@@ -36,7 +36,7 @@ export const notConfigured = () =>
 export const providerFailure = (what) =>
   new HttpError(502, `The payment provider could not ${what}. Please try again in a moment.`);
 
-/** BILLING_PRICE_MAP: { planId: { stripe: { monthly, annual }, razorpay: { monthly, annual } } }. */
+/** BILLING_PRICE_MAP: { planId: { razorpay: { monthly, annual } } }. */
 export function parsePriceMap(raw) {
   try {
     const parsed = JSON.parse(raw || '{}');

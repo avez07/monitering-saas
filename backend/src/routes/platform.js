@@ -16,6 +16,9 @@ import {
   listAudit,
 } from '../services/platform.js';
 
+/** A user row without the password hash and two-step secrets. */
+const withoutSecrets = ({ passwordHash, totpSecret, totpRecovery, ...user }) => user;
+
 /**
  * Yukti platform admin API, mounted at /api/platform outside the org-scoped `secured` router
  * (no organization is needed). Every route requires a session whose user has isPlatformAdmin;
@@ -138,12 +141,12 @@ export function platformRoutes(store) {
       .strict()
       .parse(req.body ?? {});
     const user = await disableUser(store, admin(req), id.parse(req.params.id), input.reason);
-    res.json({ user, message: `${user.email} is disabled and signed out everywhere.` });
+    res.json({ user: withoutSecrets(user), message: `${user.email} is disabled and signed out everywhere.` });
   });
 
   router.post('/users/:id/enable', async (req, res) => {
     const user = await enableUser(store, admin(req), id.parse(req.params.id));
-    res.json({ user, message: `${user.email} can sign in again.` });
+    res.json({ user: withoutSecrets(user), message: `${user.email} can sign in again.` });
   });
 
   router.get('/audit', async (req, res) => {

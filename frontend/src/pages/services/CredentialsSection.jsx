@@ -1,7 +1,7 @@
 import { ChevronDown, KeyRound } from 'lucide-react';
 import { CodeBlock, FormField } from '@/components/app';
 import { Input } from '@/components/ui/input';
-import { CREDENTIAL_KINDS, credentialSteps, credentialsRefError } from './credentials-guide';
+import { CREDENTIAL_KINDS, credentialSteps, credentialsRefError, envPrefix } from './credentials-guide';
 
 /**
  * Optional "Credentials (for deep metrics)" part of the add and edit service dialogs.
@@ -72,6 +72,11 @@ export default function CredentialsSection({ kind, value, onChange }) {
             </p>
             <CodeBlock code={steps.env} label="environment variables" />
           </div>
+          <p className="text-muted-foreground">
+            The agent sends the password only to its own machine. If the database is on another
+            machine, add its address as a <code className="font-mono">HOST=</code> line in the same
+            file, or as <code className="font-mono break-all">{envPrefix(steps.ref)}_HOST</code>.
+          </p>
           <p className="text-muted-foreground">
             3. Within a minute the service shows &quot;authenticated&quot;, or the reason it could
             not sign in, such as &quot;auth failed: wrong user or password&quot; or &quot;credentials

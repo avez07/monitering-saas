@@ -279,7 +279,7 @@ download_and_verify() {
   if have cosign; then
     if fetch "$dir/checksums.txt.sig" "$TMP/checksums.txt.sig" 2>/dev/null && fetch "$dir/checksums.txt.pem" "$TMP/checksums.txt.pem" 2>/dev/null; then
       cosign verify-blob --certificate "$TMP/checksums.txt.pem" --signature "$TMP/checksums.txt.sig" \
-        --certificate-identity-regexp '^https://github.com/yuktiops/' \
+        --certificate-identity-regexp '^https://github.com/avez07/monitering-saas/' \
         --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
         "$TMP/checksums.txt" >/dev/null 2>&1 || die "The cosign signature of checksums.txt is NOT valid. Nothing was installed."
       say "    cosign signature is valid"

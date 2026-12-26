@@ -57,7 +57,7 @@ const fail = async () => ({ status: 500, body: 'no', latencyMs: 7 });
 
 test('a scheduler fires each job exactly once even with three workers', async () => {
   const owner = await register(app, 'Sched');
-  const monitor = await makeMonitor(owner);
+  const monitor = await makeMonitor(owner, { intervalSeconds: 300 }); // within the Free plan
   let calls = 0;
   const seen = [];
   const request = async () => {

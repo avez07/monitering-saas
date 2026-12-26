@@ -6,12 +6,13 @@ import { Input } from '@/components/ui/input';
 import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-export const formatCents = (cents) =>
-  new Intl.NumberFormat(undefined, {
+/** Paise to rupees. */
+export const formatCents = (paise) =>
+  new Intl.NumberFormat('en-IN', {
     style: 'currency',
-    currency: 'USD',
+    currency: 'INR',
     maximumFractionDigits: 0,
-  }).format((cents || 0) / 100);
+  }).format((paise || 0) / 100);
 
 export const formatDate = (value) =>
   value ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '-';

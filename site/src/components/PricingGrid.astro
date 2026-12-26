@@ -2,22 +2,14 @@
 import { PLANS, REGISTER_URL } from '../site.js';
 const rows = [['Servers', 'servers'], ['Website and API checks', 'checks'], ['History kept', 'history'], ['Where alerts go', 'contacts'], ['Team members', 'team'], ['App telemetry per month / kept', 'telemetry']];
 ---
-<div class="flex flex-col items-center gap-2" data-pricing>
-  <p class="text-sm text-muted-foreground" data-currency="INR">Prices in Indian rupees (₹)</p>
-  <p class="text-sm text-muted-foreground" data-currency="USD" hidden>Prices in US dollars ($)</p>
-  <button type="button" data-currency-toggle aria-pressed="false" class="text-sm font-medium underline underline-offset-4">
-    <span data-currency="INR">Pay in USD instead</span>
-    <span data-currency="USD" hidden>Pay in INR (₹) instead</span>
-  </button>
-</div>
+<p class="text-center text-sm text-muted-foreground">Prices in Indian rupees (₹)</p>
 <div class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
   {PLANS.map((p) => (
     <div class:list={['card flex flex-col p-6', p.featured && 'ring-2 ring-ring']}>
       <h2 class="text-lg font-semibold">{p.name}{p.featured && <span class="ml-2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">Popular</span>}</h2>
       <p class="mt-1 text-sm text-muted-foreground">{p.blurb}</p>
       <p class="mt-4 flex flex-wrap items-baseline gap-1">
-        <span data-currency="INR" class="text-4xl font-bold">{p.inr}</span>
-        <span data-currency="USD" hidden class="text-4xl font-bold">{p.usd}</span>
+        <span class="text-4xl font-bold">{p.inr}</span>
         <span class="text-sm text-muted-foreground">/ month</span>
       </p>
       <ul class="mt-5 flex-1 space-y-2 text-sm">
@@ -28,19 +20,6 @@ const rows = [['Servers', 'servers'], ['Website and API checks', 'checks'], ['Hi
   ))}
 </div>
 <p class="mt-6 text-center text-sm text-muted-foreground">
-  <span data-currency="INR">Prices are per month, per account, in rupees. Paid by UPI, card or netbanking through Razorpay.</span>
-  <span data-currency="USD" hidden>Prices are per month, per account, in US dollars. Paid by card through Stripe.</span>
+  Prices are per month, per account, in rupees. Extra servers: ₹199 (Starter), ₹169 (Pro), ₹139 (Business) each per month. Paid by UPI, card or netbanking through Razorpay.
   Paid plans are not yet charged during the free beta.
 </p>
-<script>
-  const root = document.querySelector('[data-pricing]');
-  const btn = root?.querySelector('[data-currency-toggle]');
-  function show(cur) {
-    document.querySelectorAll('[data-currency]').forEach((el) => {
-      (el as HTMLElement).hidden = el.getAttribute('data-currency') !== cur;
-    });
-    btn?.setAttribute('aria-pressed', String(cur === 'USD'));
-  }
-  let cur = 'INR';
-  btn?.addEventListener('click', () => { cur = cur === 'INR' ? 'USD' : 'INR'; show(cur); });
-</script>

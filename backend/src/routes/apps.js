@@ -6,7 +6,7 @@ import { canAdmin, audit } from '../services/auth.js';
 import { entitlements } from '../services/limits.js';
 import { select, tables } from '../lib/clickhouse.js';
 import { redactionSchema } from '../services/otel-redact.js';
-import { samplingSchema, normalizeSampling } from '../services/otel-sampling.js';
+import { samplingSchema, samplingPatchSchema, normalizeSampling } from '../services/otel-sampling.js';
 import { SEVERITY_LEVELS, SEVERITY_MIN_NUMBER, levelOfSeverityNumber, cleanLogLine, severityFromLine } from '../services/otel-transform.js';
 import { readUsage, quotaBytes, storageLimitBytes, retentionDays, PLAN_RETENTION_DAYS } from '../services/otel-usage.js';
 import { listTelemetryKeys, readSeen } from '../services/otel-auth.js';
@@ -517,7 +517,7 @@ export function appsRoutes(store) {
   router.get('/apps/settings', async (req, res) => res.json(await settingsBody(req)));
   router.put('/apps/settings', canAdmin, async (req, res) => {
     const input = z
-      .object({ redaction: redactionSchema.optional(), sampling: samplingSchema.partial().optional() })
+      .object({ redaction: redactionSchema.optional(), sampling: samplingPatchSchema.optional() })
       .parse(req.body);
     const orgId = org(req);
     const current = await store.client.telemetrySettings.findUnique({ where: { orgId } });

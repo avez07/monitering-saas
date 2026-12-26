@@ -20,6 +20,11 @@ x-app-env: &app-env
   BULL_BOARD_PASSWORD: ${BULL_BOARD_PASSWORD:-}
   INGEST_MAX_WAITING: ${INGEST_MAX_WAITING:-50000}
   INGEST_MAX_LAG_SECONDS: ${INGEST_MAX_LAG_SECONDS:-60}
+  # Telemetry batches wait in Redis; keep the backlog well inside its memory.
+  OTEL_MAX_WAITING: ${OTEL_MAX_WAITING:-100}
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+  TELEGRAM_BOT_NAME: ${TELEGRAM_BOT_NAME:-}
+  TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
   BILLING_PROVIDER: ${BILLING_PROVIDER:-mock}
   BILLING_WEBHOOK_SECRET: ${BILLING_WEBHOOK_SECRET:?set BILLING_WEBHOOK_SECRET}
   RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
@@ -244,6 +249,9 @@ services:
       - 'yes'
       - --appendfsync
       - everysec
+      # Refuse writes when full instead of being OOM-killed by the container limit.
+      - --maxmemory
+      - 384mb
       - --maxmemory-policy
       - noeviction
       # RDB snapshot as well as the AOF: the file deploy/backup/redis-snapshot.sh ships to R2.

@@ -5,21 +5,17 @@ import request from 'supertest';
 import { config } from '../src/config.js';
 import { setup, closeStore, register, addMember } from './helpers.js';
 import { outbox } from '../src/services/mail.js';
-import { createStripe } from '../src/services/billing-providers/stripe.js';
 import { createRazorpay } from '../src/services/billing-providers/razorpay.js';
 import { setProviders } from '../src/services/billing-providers/index.js';
 import { computeGst } from '../src/services/billing-tax.js';
 import { runDunning } from '../src/services/billing.js';
 
-const STRIPE_SECRET = 'whsec_test_secret';
 const RZP_SECRET = 'rzp_webhook_secret';
 const PRICE_MAP = {
-  starter: { stripe: { monthly: 'price_s_m', annual: 'price_s_a' }, razorpay: { monthly: 'plan_s_m', annual: 'plan_s_a' } },
-  pro: { stripe: { monthly: 'price_p_m', annual: 'price_p_a' }, razorpay: { monthly: 'plan_p_m', annual: 'plan_p_a' } },
+  starter: { razorpay: { monthly: 'plan_s_m', annual: 'plan_s_a' } },
+  pro: { razorpay: { monthly: 'plan_p_m', annual: 'plan_p_a' } },
 };
 const baseConfig = {
-  STRIPE_SECRET_KEY: 'sk_test_x',
-  STRIPE_WEBHOOK_SECRET: STRIPE_SECRET,
   RAZORPAY_KEY_ID: 'rzp_test_id',
   RAZORPAY_KEY_SECRET: 'rzp_secret',
   RAZORPAY_WEBHOOK_SECRET: RZP_SECRET,
@@ -34,7 +30,6 @@ const http = async (url, options) => {
 function useProviders(overrides = {}) {
   const cfg = { ...baseConfig, ...overrides };
   setProviders({
-    stripe: createStripe({ config: cfg, http, now: () => clock }),
     razorpay: createRazorpay({ config: cfg, http }),
   });
 }
@@ -53,23 +48,7 @@ after(async () => {
 });
 
 // ---- helpers
-const stripeSig = (body, ts = Math.floor(clock / 1000), secret = STRIPE_SECRET) =>
-  `t=${ts},v1=${createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')}`;
-const postStripe = (event, { sig, ts } = {}) => {
-  const body = typeof event === 'string' ? event : JSON.stringify(event);
-  return request(app)
-    .post('/api/webhooks/stripe')
-    .set('Content-Type', 'application/json')
-    .set('Stripe-Signature', sig ?? stripeSig(body, ts))
-    .send(body);
-};
 let seq = 0;
-const stripeEvent = (type, object, created = Math.floor(clock / 1000)) => ({
-  id: `evt_${++seq}`,
-  type,
-  created,
-  data: { object },
-});
 const postRazorpay = (event, id = `rzp_evt_${++seq}`, secret = RZP_SECRET) => {
   const body = JSON.stringify(event);
   return request(app)
@@ -80,49 +59,34 @@ const postRazorpay = (event, id = `rzp_evt_${++seq}`, secret = RZP_SECRET) => {
     .send(body);
 };
 const sub = (owner) => store.find('subscription', { orgId: owner.orgId });
-const checkoutDone = (owner, extra = {}, subId = 'sub_1', created) =>
-  stripeEvent(
-    'checkout.session.completed',
-    {
-      mode: 'subscription',
-      client_reference_id: owner.orgId,
-      customer: 'cus_1',
-      subscription: subId,
-      metadata: { orgId: owner.orgId, planId: 'starter', interval: 'monthly' },
-      ...extra,
+const now = () => Math.floor(clock / 1000);
+const PLAN_IDS = { starter: 'plan_s_m', pro: 'plan_p_m' };
+/** A Razorpay subscription webhook. */
+const subEvent = (name, owner, { plan = 'starter', id = 'sub_1', created = now(), payment, notes } = {}) => ({
+  event: `subscription.${name}`,
+  created_at: created,
+  payload: {
+    subscription: {
+      entity: {
+        id,
+        plan_id: PLAN_IDS[plan],
+        customer_id: 'cust_1',
+        current_start: now(),
+        current_end: now() + 2592000,
+        notes: notes ?? { orgId: owner.orgId },
+      },
     },
-    created,
-  );
-const invoiceObject = (subId = 'sub_1', extra = {}) => ({
-  id: 'in_1',
-  number: 'INV-0001',
-  subscription: subId,
-  customer: 'cus_1',
-  amount_paid: 900,
-  subtotal: 900,
-  total: 900,
-  tax: 0,
-  currency: 'usd',
-  payment_intent: 'pi_1',
-  hosted_invoice_url: 'https://stripe.test/inv',
-  lines: { data: [{ period: { start: 1700000000, end: 1702600000 } }] },
-  ...extra,
+    ...(payment ? { payment: { entity: payment } } : {}),
+  },
+});
+const charge = (n = 1) => ({ id: `pay_${n}`, invoice_id: `inv_${n}`, amount: 59900, currency: 'INR' });
+const refundEvent = (amount, created) => ({
+  event: 'refund.processed',
+  created_at: created,
+  payload: { refund: { entity: { id: `rf_${amount}`, payment_id: 'pay_1', amount } } },
 });
 
 // ---- signatures
-test('stripe webhook: valid signature applies, invalid/tampered/stale/missing are rejected', async () => {
-  const owner = await register(app, 'Sig');
-  const event = checkoutDone(owner);
-  const body = JSON.stringify(event);
-  assert.equal((await request(app).post('/api/webhooks/stripe').set('Content-Type', 'application/json').send(body)).status, 401);
-  assert.equal((await postStripe(body, { sig: stripeSig(body, undefined, 'whsec_other') })).status, 401);
-  assert.equal((await postStripe(body.replace('starter', 'business'), { sig: stripeSig(body) })).status, 401);
-  assert.equal((await postStripe(body, { ts: Math.floor(clock / 1000) - 3600 })).status, 401);
-  assert.equal((await sub(owner)).planId, 'free');
-  assert.equal((await postStripe(body)).status, 200);
-  assert.equal((await sub(owner)).planId, 'starter');
-});
-
 test('razorpay webhook: signature checked on raw body', async () => {
   const owner = await register(app, 'RzpSig');
   const event = {
@@ -140,18 +104,17 @@ test('razorpay webhook: signature checked on raw body', async () => {
 });
 
 test('webhooks answer 503 when the secret is not configured', async () => {
-  useProviders({ STRIPE_WEBHOOK_SECRET: '', RAZORPAY_WEBHOOK_SECRET: '' });
-  assert.equal((await postStripe({ id: 'x' })).status, 503);
+  useProviders({ RAZORPAY_WEBHOOK_SECRET: '' });
   assert.equal((await postRazorpay({ event: 'x' })).status, 503);
 });
 
 // ---- idempotency and ordering
 test('replayed events have no repeated effects', async () => {
   const owner = await register(app, 'Replay');
-  await postStripe(checkoutDone(owner));
-  const paid = stripeEvent('invoice.paid', invoiceObject());
-  assert.equal((await postStripe(paid)).body.duplicate, false);
-  assert.equal((await postStripe(paid)).body.duplicate, true);
+  await postRazorpay(subEvent('activated', owner));
+  const paid = subEvent('charged', owner, { payment: charge() });
+  assert.equal((await postRazorpay(paid, 'same')).body.duplicate, false);
+  assert.equal((await postRazorpay(paid, 'same')).body.duplicate, true);
   assert.equal((await store.list('invoice', { orgId: owner.orgId })).length, 1);
   assert.equal((await store.list('payment', { orgId: owner.orgId })).length, 1);
   assert.equal((await store.list('webhookEvent', { orgId: owner.orgId })).length, 2);
@@ -159,42 +122,32 @@ test('replayed events have no repeated effects', async () => {
 
 test('out-of-order events: stale updates never roll state back, early invoices wait', async () => {
   const owner = await register(app, 'Order');
-  const t = Math.floor(clock / 1000);
-  await postStripe(checkoutDone(owner, {}, 'sub_1', t));
-  // newer upgrade to pro arrives first, then an older update that still says starter
-  const upd = (plan, created, extra = {}) =>
-    stripeEvent('customer.subscription.updated', {
-      id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at_period_end: false,
-      current_period_end: t + 2592000, metadata: { orgId: owner.orgId, planId: plan, interval: 'monthly' },
-      items: { data: [{ price: { id: plan === 'pro' ? 'price_p_m' : 'price_s_m' } }] }, ...extra,
-    }, created);
-  await postStripe(upd('pro', t + 100));
-  await postStripe(upd('starter', t + 50));
+  const t = now();
+  await postRazorpay(subEvent('activated', owner, { created: t }));
+  // the newer upgrade arrives first, then an older update that still says starter
+  await postRazorpay(subEvent('updated', owner, { plan: 'pro', created: t + 100 }));
+  await postRazorpay(subEvent('updated', owner, { plan: 'starter', created: t + 50 }));
   assert.equal((await sub(owner)).planId, 'pro');
   // a cancel for a different (replaced) subscription is ignored
-  await postStripe(stripeEvent('customer.subscription.deleted', { id: 'sub_OLD', customer: 'cus_1', status: 'canceled', metadata: {} }, t + 200));
+  await postRazorpay(subEvent('cancelled', owner, { id: 'sub_OLD', created: t + 200 }));
   assert.equal((await sub(owner)).planId, 'pro');
-  // an invoice for an organization we cannot resolve yet is rejected (409) so Stripe retries it
-  const orphan = stripeEvent('invoice.paid', invoiceObject('sub_unknown', { customer: 'cus_unknown' }));
-  assert.equal((await postStripe(orphan)).status, 409);
-  assert.equal((await store.list('webhookEvent', { eventId: orphan.id })).length, 0);
-  // subscription update before checkout: metadata alone is enough to activate
-  const early = await register(app, 'Early');
-  await postStripe(upd('pro', t + 10, { id: 'sub_E', customer: 'cus_E', metadata: { orgId: early.orgId, planId: 'pro', interval: 'monthly' } }));
-  assert.equal((await sub(early)).planId, 'pro');
+  // an invoice for an organization we cannot resolve yet is rejected (409) so Razorpay retries it
+  const orphan = subEvent('charged', owner, { id: 'sub_unknown', notes: {}, payment: charge(9) });
+  orphan.payload.subscription.entity.customer_id = 'cust_unknown';
+  assert.equal((await postRazorpay(orphan, 'orphan')).status, 409);
+  assert.equal((await store.list('webhookEvent', { eventId: 'orphan' })).length, 0);
 });
 
 // ---- billing lifecycle
 test('invoice paid stores invoice and payment; failed starts dunning and emails the owner; paid again recovers', async () => {
   const owner = await register(app, 'Dun');
-  await postStripe(checkoutDone(owner));
-  await postStripe(stripeEvent('invoice.paid', invoiceObject()));
+  await postRazorpay(subEvent('activated', owner));
+  await postRazorpay(subEvent('charged', owner, { payment: charge() }));
   const invoice = await store.find('invoice', { orgId: owner.orgId });
   assert.equal(invoice.status, 'paid');
-  assert.equal(invoice.amount, 900);
+  assert.equal(invoice.amount, 59900);
   outbox.length = 0;
-  const failed = stripeEvent('invoice.payment_failed', invoiceObject('sub_1', { id: 'in_2', number: 'INV-0002' }), Math.floor(clock / 1000) + 5);
-  await postStripe(failed);
+  await postRazorpay(subEvent('halted', owner, { created: now() + 5 }));
   let row = await sub(owner);
   assert.equal(row.status, 'past_due');
   assert.ok(row.pastDueSince);
@@ -202,7 +155,7 @@ test('invoice paid stores invoice and payment; failed starts dunning and emails 
   assert.equal(outbox.length, 1);
   assert.match(outbox[0].subject, /payment failed/i);
   assert.equal(outbox[0].to, owner.email);
-  await postStripe(stripeEvent('invoice.paid', invoiceObject('sub_1', { id: 'in_3', number: 'INV-0003' }), Math.floor(clock / 1000) + 10));
+  await postRazorpay(subEvent('charged', owner, { created: now() + 10, payment: charge(2) }));
   row = await sub(owner);
   assert.equal(row.status, 'active');
   assert.equal(row.pastDueSince, null);
@@ -210,8 +163,8 @@ test('invoice paid stores invoice and payment; failed starts dunning and emails 
 
 test('dunning: after 7 days of non-payment the account is downgraded to Free', async () => {
   const owner = await register(app, 'Grace');
-  await postStripe(checkoutDone(owner));
-  await postStripe(stripeEvent('invoice.payment_failed', invoiceObject()));
+  await postRazorpay(subEvent('activated', owner));
+  await postRazorpay(subEvent('halted', owner, { created: now() + 1 }));
   assert.equal(await runDunning(store, new Date(Date.now() + 6 * 86400000)), 0);
   assert.equal((await sub(owner)).planId, 'starter');
   outbox.length = 0;
@@ -220,23 +173,23 @@ test('dunning: after 7 days of non-payment the account is downgraded to Free', a
   assert.equal(row.planId, 'free');
   assert.equal(row.status, 'active');
   assert.equal(row.providerSubscriptionId, null);
-  assert.match(outbox[0].subject, /Free plan/);
-  // Stripe was asked to cancel the lapsed subscription
-  assert.ok(calls.some((c) => c.url.includes('/subscriptions/sub_1')));
+  assert.match(outbox.at(-1).subject, /Free plan/);
+  // Razorpay was asked to cancel the lapsed subscription
+  assert.ok(calls.some((c) => c.url.includes('/subscriptions/sub_1/cancel')));
 });
 
-test('subscription deleted returns the account to Free; refunds are recorded', async () => {
+test('subscription cancelled returns the account to Free; refunds are recorded', async () => {
   const owner = await register(app, 'Refund');
-  await postStripe(checkoutDone(owner));
-  await postStripe(stripeEvent('invoice.paid', invoiceObject()));
-  await postStripe(stripeEvent('charge.refunded', { id: 'ch_1', payment_intent: 'pi_1', amount_refunded: 300, currency: 'usd' }));
-  let payment = await store.find('payment', { providerId: 'pi_1' });
+  await postRazorpay(subEvent('activated', owner));
+  await postRazorpay(subEvent('charged', owner, { payment: charge() }));
+  await postRazorpay(refundEvent(300, now() + 1));
+  let payment = await store.find('payment', { providerId: 'pay_1' });
   assert.equal(payment.refundedAmount, 300);
   assert.equal(payment.status, 'partially_refunded');
-  await postStripe(stripeEvent('charge.refunded', { id: 'ch_1', payment_intent: 'pi_1', amount_refunded: 900, currency: 'usd' }));
-  payment = await store.find('payment', { providerId: 'pi_1' });
+  await postRazorpay(refundEvent(59600, now() + 2));
+  payment = await store.find('payment', { providerId: 'pay_1' });
   assert.equal(payment.status, 'refunded');
-  await postStripe(stripeEvent('customer.subscription.deleted', { id: 'sub_1', customer: 'cus_1', status: 'canceled', metadata: {} }, Math.floor(clock / 1000) + 50));
+  await postRazorpay(subEvent('cancelled', owner, { created: now() + 50 }));
   assert.equal((await sub(owner)).planId, 'free');
 });
 
@@ -272,22 +225,13 @@ test('GST computation: IGST across states, CGST+SGST in the same state, rounding
 });
 
 // ---- endpoints
-test('checkout creates provider sessions (Stripe USD, Razorpay INR) without trusting client amounts', async () => {
+test('checkout creates a Razorpay order without trusting client amounts; dollars are refused', async () => {
   const owner = await register(app, 'Co');
-  responder = async (url) =>
-    url.includes('stripe') ? { status: 200, json: { url: 'https://checkout.stripe.test/s1' } } : { status: 200, json: { id: 'sub_r', short_url: 'https://rzp.io/i/abc' } };
-  let res = await owner.client.post('/api/billing/checkout').send({ planId: 'starter', currency: 'USD', interval: 'annual' });
-  assert.equal(res.status, 200);
-  assert.equal(res.body.url, 'https://checkout.stripe.test/s1');
-  const call = calls.at(-1);
-  assert.match(call.headers.Authorization, /^Bearer sk_test_x$/);
-  const form = new URLSearchParams(call.body);
-  assert.equal(form.get('line_items[0][price]'), 'price_s_a');
-  assert.equal(form.get('client_reference_id'), owner.orgId);
-  assert.equal(form.get('metadata[planId]'), 'starter');
-  responder = async () => ({ status: 200, json: { id: 'order_1', amount: 235882 } });
+  responder = async () => ({ status: 200, json: { id: 'order_1', amount: 199900 } });
+  assert.equal((await owner.client.post('/api/billing/checkout').send({ planId: 'pro', currency: 'USD' })).status, 400);
+  assert.equal(calls.length, 0);
   // a tampered amount in the request is ignored: the order amount comes from the plan table plus GST
-  res = await owner.client.post('/api/billing/checkout').send({ planId: 'pro', currency: 'INR', amount: 1 });
+  const res = await owner.client.post('/api/billing/checkout').send({ planId: 'pro', amount: 1 });
   assert.equal(res.status, 200);
   assert.equal(res.body.razorpay.orderId, 'order_1');
   assert.equal(res.body.razorpay.keyId, 'rzp_test_id');
@@ -300,21 +244,17 @@ test('checkout creates provider sessions (Stripe USD, Razorpay INR) without trus
   assert.equal(body.notes.planId, 'pro');
   // checkout never changes the plan by itself
   assert.equal((await sub(owner)).planId, 'free');
-  assert.equal((await owner.client.post('/api/billing/checkout').send({ planId: 'nope', currency: 'USD' })).status, 404);
+  assert.equal((await owner.client.post('/api/billing/checkout').send({ planId: 'nope' })).status, 404);
 });
 
-test('checkout is 503 when payments are not configured, or the plan has no provider price', async () => {
+test('checkout is 503 when payments are not configured', async () => {
   const owner = await register(app, 'Unc');
-  useProviders({ STRIPE_SECRET_KEY: '', RAZORPAY_KEY_ID: '' });
-  let res = await owner.client.post('/api/billing/checkout').send({ planId: 'starter', currency: 'USD' });
+  useProviders({ RAZORPAY_KEY_ID: '' });
+  const res = await owner.client.post('/api/billing/checkout').send({ planId: 'starter' });
   assert.equal(res.status, 503);
   assert.match(res.body.error, /not configured/i);
-  assert.equal((await owner.client.post('/api/billing/checkout').send({ planId: 'starter', currency: 'INR' })).status, 503);
   const info = await owner.client.get('/api/billing');
-  assert.deepEqual(info.body.providers, { razorpay: { configured: false, currency: 'INR' }, stripe: { configured: false, currency: 'USD' } });
-  useProviders();
-  res = await owner.client.post('/api/billing/checkout').send({ planId: 'business', currency: 'USD' });
-  assert.equal(res.status, 503);
+  assert.deepEqual(info.body.providers, { razorpay: { configured: false, currency: 'INR' } });
   assert.equal(calls.length, 0);
 });
 
@@ -323,8 +263,7 @@ test('owner only: admins and viewers cannot change billing', async () => {
   const admin = await addMember(app, store, owner, { role: 'admin' });
   const viewer = await addMember(app, store, owner, { role: 'viewer' });
   for (const [method, path, body] of [
-    ['post', '/api/billing/checkout', { planId: 'starter', currency: 'USD' }],
-    ['post', '/api/billing/portal', {}],
+    ['post', '/api/billing/checkout', { planId: 'starter' }],
     ['post', '/api/billing/cancel', {}],
     ['put', '/api/billing/profile', { legalName: 'X' }],
     ['post', '/api/billing/change', { planId: 'pro', interval: 'monthly' }],
@@ -357,47 +296,38 @@ test('downgrades are blocked above plan limits with a plain-language message', a
       orgId: owner.orgId, projectId: owner.project.id, name: `m${i}`, target: `https://example.com/${i}`,
       intervalSeconds: 300, failureThreshold: 3, status: 'unknown',
     });
-  const res = await owner.client.post('/api/billing/checkout').send({ planId: 'free', currency: 'USD' });
+  const res = await owner.client.post('/api/billing/checkout').send({ planId: 'free' });
   assert.equal(res.status, 400);
   assert.equal(res.body.reason, 'plan_limits_exceeded');
   assert.match(res.body.error, /7 website checks \(the Free plan allows 5\)/);
   assert.match(res.body.error, /Remove 2 website checks/);
   assert.equal((await sub(owner)).planId, 'pro');
   for (const m of (await store.list('uptimeMonitor', { orgId: owner.orgId })).slice(0, 2)) await store.remove('uptimeMonitor', m.id);
-  const ok = await owner.client.post('/api/billing/checkout').send({ planId: 'free', currency: 'USD' });
+  const ok = await owner.client.post('/api/billing/checkout').send({ planId: 'free' });
   assert.equal(ok.body.switched, true);
   assert.equal((await sub(owner)).planId, 'free');
 });
 
 test('plan change on a paid subscription goes through the provider; cancel asks the provider', async () => {
   const owner = await register(app, 'Chg');
-  await postStripe(checkoutDone(owner));
-  responder = async (url, o) =>
-    o.method === 'GET' ? { status: 200, json: { items: { data: [{ id: 'si_1' }] } } } : { status: 200, json: {} };
-  let res = await owner.client.post('/api/billing/checkout').send({ planId: 'pro', currency: 'USD' });
+  await postRazorpay(subEvent('activated', owner));
+  let res = await owner.client.post('/api/billing/checkout').send({ planId: 'pro' });
   assert.equal(res.body.pending, true);
   const update = calls.at(-1);
   assert.match(update.url, /subscriptions\/sub_1$/);
-  assert.equal(new URLSearchParams(update.body).get('items[0][price]'), 'price_p_m');
+  assert.equal(JSON.parse(update.body).plan_id, 'plan_p_m');
   assert.equal((await sub(owner)).planId, 'starter'); // only the webhook changes it
-  assert.equal((await owner.client.post('/api/billing/checkout').send({ planId: 'starter', currency: 'USD' })).status, 400);
-  assert.equal((await owner.client.post('/api/billing/checkout').send({ planId: 'pro', currency: 'INR' })).status, 409);
+  assert.equal((await owner.client.post('/api/billing/checkout').send({ planId: 'starter' })).status, 400);
   res = await owner.client.post('/api/billing/cancel');
   assert.equal(res.status, 200);
   assert.equal(res.body.cancelAtPeriodEnd, true);
-  assert.equal(new URLSearchParams(calls.at(-1).body).get('cancel_at_period_end'), 'true');
-  res = await owner.client.post('/api/billing/checkout').send({ planId: 'free', currency: 'USD' });
+  assert.equal(JSON.parse(calls.at(-1).body).cancel_at_cycle_end, 1);
+  res = await owner.client.post('/api/billing/checkout').send({ planId: 'free' });
   assert.equal(res.body.scheduled, true);
 });
 
-test('portal needs a Stripe customer; billing profile validates GSTIN', async () => {
+test('billing profile validates GSTIN', async () => {
   const owner = await register(app, 'Por');
-  assert.equal((await owner.client.post('/api/billing/portal')).status, 400);
-  await postStripe(checkoutDone(owner));
-  responder = async () => ({ status: 200, json: { url: 'https://billing.stripe.test/p' } });
-  const res = await owner.client.post('/api/billing/portal');
-  assert.equal(res.body.url, 'https://billing.stripe.test/p');
-  assert.equal(new URLSearchParams(calls.at(-1).body).get('customer'), 'cus_1');
   assert.equal((await owner.client.put('/api/billing/profile').send({ gstin: 'bad' })).status, 400);
   const saved = await owner.client.put('/api/billing/profile').send({ legalName: 'Acme Pvt Ltd', gstin: '29abcde1234f1z5', state: '29' });
   assert.equal(saved.body.gstin, '29ABCDE1234F1Z5');

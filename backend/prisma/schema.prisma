@@ -15,6 +15,10 @@ model User {
   emailVerifiedAt DateTime?
   /// Yukti staff: may use /api/platform (granted only by `npm run admin:create`).
   isPlatformAdmin Boolean              @default(false)
+  /// Authenticator-app secret; staff need it in production (`npm run admin:2fa`).
+  totpSecret      String?
+  /// Hashes of the unused one-time recovery codes.
+  totpRecovery    String[]             @default([])
   /// Set by a platform admin: the user cannot sign in and every session is revoked.
   disabledAt      DateTime?
   createdAt       DateTime             @default(now())
@@ -65,6 +69,8 @@ model Organization {
   settings             Json                  @default("{}")
   /// Extra monthly storage packs (services/otel-usage.js STORAGE_PACK). Only counted on paid plans.
   storagePacks         Int                   @default(0)
+  /// Server slots bought on top of the plan's included number, for the current paid period.
+  extraServers    Int      @default(0)
   /// Suspended by a platform admin: the org API answers 423 and agent /v1 requests 403.
   suspendedAt          DateTime?
   suspendReason        String?

@@ -16,7 +16,7 @@ function Sparkline({ id }) {
   return (
     <div className="h-8 w-28" aria-hidden="true">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data}>
+        <LineChart data={data} accessibilityLayer={false}>
           <YAxis hide domain={['dataMin', 'dataMax']} />
           <Line
             dataKey="ms"
@@ -49,7 +49,7 @@ const STRIP = {
 };
 
 function SiteCard({ site }) {
-  const info = siteStatus(site);
+  const info = site.paused ? { status: 'warning', label: 'Paused' } : siteStatus(site);
   const ssl = site.ssl ? expiry(site.ssl) : null;
   const domain = site.domain ? expiry(site.domain) : null;
   return (

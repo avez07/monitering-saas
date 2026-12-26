@@ -20,9 +20,7 @@ const schema = z.object({
   RAZORPAY_KEY_ID: z.string().default(''),
   RAZORPAY_KEY_SECRET: z.string().default(''),
   RAZORPAY_WEBHOOK_SECRET: z.string().default(''),
-  STRIPE_SECRET_KEY: z.string().default(''),
-  STRIPE_WEBHOOK_SECRET: z.string().default(''),
-  // JSON: { "<planId>": { "stripe": { "monthly": "price_..", "annual": ".." }, "razorpay": { "monthly": "plan_..", "annual": ".." } } }
+  // JSON: { "<planId>": { "razorpay": { "monthly": "plan_..", "annual": ".." } } }
   BILLING_PRICE_MAP: z
     .string()
     .default('{}')
@@ -81,6 +79,10 @@ export function loadConfig(env = process.env) {
     if (parsed.BILLING_DEV_MODE) problems.push('BILLING_DEV_MODE must be false in production.');
     if (/dummy|local/i.test(parsed.DATABASE_URL))
       problems.push('DATABASE_URL must not use the local dummy credentials.');
+    for (const key of ['DATABASE_URL', 'REDIS_URL', 'CLICKHOUSE_PASSWORD', 'METRICS_TOKEN', 'SMTP_PASSWORD'])
+      if (/change_?me/i.test(parsed[key] ?? '')) problems.push(`${key} still has the CHANGE_ME placeholder.`);
+    if (parsed.RAZORPAY_KEY_ID.startsWith('rzp_test_'))
+      console.warn('WARNING: Razorpay TEST keys in production: anyone can get a paid plan with a test card.');
     if (problems.length) throw new Error(`Unsafe production configuration: ${problems.join(' ')}`);
   }
   return parsed;

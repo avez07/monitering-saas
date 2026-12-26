@@ -29,8 +29,8 @@ const report = async (owner) => {
 const buy = (owner, packs) => owner.client.put('/api/billing/storage').send({ packs });
 
 test('the limit is the plan storage plus packs, and packs count only on paid plans', () => {
-  assert.equal(storageLimitBytes({ id: 'pro', storageGb: 50, priceUsdCents: 2900 }, 2), 150 * GB);
-  assert.equal(storageLimitBytes({ id: 'free', storageGb: 1, priceUsdCents: 0 }, 2), GB);
+  assert.equal(storageLimitBytes({ id: 'pro', storageGb: 50, priceInrPaise: 2900 }, 2), 150 * GB);
+  assert.equal(storageLimitBytes({ id: 'free', storageGb: 1, priceInrPaise: 0 }, 2), GB);
 });
 
 test('the estimate projects the month from the daily average', () => {

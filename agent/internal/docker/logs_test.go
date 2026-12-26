@@ -237,11 +237,18 @@ func (a *apiPoster) records() map[string][]otlpRecord {
 	return out
 }
 
+// fixtureNow keeps the clock next to the dates in the fake daemon's lines. With the real clock the
+// checkpoints are older than checkpointMaxAge a week after those dates and are dropped on load.
+func fixtureNow() func() time.Time {
+	base, start := time.Date(2026, 11, 22, 10, 5, 0, 0, time.UTC), time.Now()
+	return func() time.Time { return base.Add(time.Since(start)) }
+}
+
 func runTailer(t *testing.T, sock, cpFile string, api *apiPoster, until func() bool) {
 	t.Helper()
 	tl := NewTailer(TailOptions{
 		Socket: sock, CheckpointFile: cpFile, AgentID: "agt_1", HostName: "host-1",
-		Poster: api, Credential: func() string { return "agent_x" },
+		Poster: api, Credential: func() string { return "agent_x" }, Now: fixtureNow(),
 		FlushEvery: 20 * time.Millisecond, ResyncEvery: 50 * time.Millisecond,
 		NetBackoff: backoff.Policy{Base: 10 * time.Millisecond, Max: 20 * time.Millisecond},
 	})
@@ -295,7 +302,7 @@ func TestTailerEndToEnd(t *testing.T) {
 	}
 
 	// After a restart the follower continues after the checkpoint (since = last delivered line).
-	cp := LoadCheckpoints(cpFile, time.Now())
+	cp := LoadCheckpoints(cpFile, fixtureNow()())
 	if got := cp.Get(webID); got.Format(time.RFC3339Nano) != "2026-11-22T10:00:01.000000002Z" {
 		t.Fatalf("checkpoint %v", got)
 	}

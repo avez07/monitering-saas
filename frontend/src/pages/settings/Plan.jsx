@@ -13,13 +13,14 @@ import { formatBytesGb } from '@/pages/apps/model';
 import { useSession } from '@/lib/session';
 import { toast } from 'sonner';
 import { payWithRazorpay, verifyRazorpayPayment } from './razorpay';
-import { cancelSubscription, getBilling, getStorage, openPortal, startCheckout } from './billing-api';
+import { cancelSubscription, getBilling, getStorage, buyServers, startCheckout } from './billing-api';
 import { useCall, useDo } from './api';
 import BillingProfile from './BillingProfile';
+import ExtraServers from './ExtraServers';
 
-/** Minor units (cents, paise) to a price. */
+/** Paise to a rupee price. */
 export const money = (minor, currency = 'INR') =>
-  new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
+  new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency,
     maximumFractionDigits: minor % 100 ? 2 : 0,
@@ -47,9 +48,9 @@ function Toggle({ label, value, onChange, options }) {
 const days = (n) => (n >= 365 ? `${Math.round(n / 365)} year` : `${n} days`);
 
 /** What a plan includes, as plain sentences. */
-const features = (plan, currency) => [
-  plan.extraServerUsdCents > 0
-    ? `${plan.includedServers} servers included, then ${money(currency === 'INR' ? plan.extraServerInrPaise : plan.extraServerUsdCents, currency)} each`
+const features = (plan) => [
+  plan.extraServerInrPaise > 0
+    ? `${plan.includedServers} servers included, then ${money(plan.extraServerInrPaise)} each`
     : `Up to ${plan.includedServers} ${plan.includedServers === 1 ? 'server' : 'servers'}`,
   `${plan.monitors} website checks, as often as every ${plan.minCheckIntervalSeconds >= 60 ? `${plan.minCheckIntervalSeconds / 60} min` : `${plan.minCheckIntervalSeconds} s`}`,
   `${plan.members} team member${plan.members === 1 ? '' : 's'}`,
@@ -114,7 +115,6 @@ export default function Plan() {
   const members = useCall(['count', 'members'], count('/members'), { enabled: allowed });
   const storage = useCall(['storage'], getStorage);
   const [interval, setInterval] = useState('monthly');
-  const [currencyChoice, setCurrency] = useState(null);
   const [target, setTarget] = useState(null);
   const [cancelling, setCancelling] = useState(false);
 
@@ -130,7 +130,6 @@ export default function Plan() {
   const cancel = useDo(cancelSubscription, {
     success: 'Your plan will end at the end of the billing period.',
   });
-  const portal = useDo(openPortal);
 
   if (allowed && billing.isPending) return <CardSkeleton />;
   if (allowed && billing.isError)
@@ -143,43 +142,40 @@ export default function Plan() {
     );
 
   const data = billing.data;
-  const plans = data?.plans?.slice().sort((a, b) => a.priceUsdCents - b.priceUsdCents) || [];
+  const plans = data?.plans?.slice().sort((a, b) => a.priceInrPaise - b.priceInrPaise) || [];
   const subscription = data?.subscription;
   const current = plans.find((p) => p.id === subscription?.planId) || sessionPlan;
   if (!current)
     return <ErrorState title="No plan found" error="Your subscription could not be read." />;
-  const limitOf = (plan) => (plan.extraServerUsdCents > 0 ? Infinity : plan.includedServers);
 
   const providers = data?.providers || {};
   const paymentsReady = Object.values(providers).some((p) => p.configured);
-  const locked = subscription?.currency; // an active subscription fixes the currency
-  const currency = locked || currencyChoice || data?.defaultCurrency || 'INR';
   const gstRate = data?.gst?.rate ?? 0;
-  const priceOf = (p) => (currency === 'INR' ? p.priceInrPaise : p.priceUsdCents);
   const pastDue = subscription?.status === 'past_due';
 
   function choose(p) {
     // Free is a downgrade: confirm first. Paid plans go straight to checkout.
-    if (p.priceUsdCents === 0 || subscription?.provider) setTarget(p);
+    if (p.priceInrPaise === 0 || subscription?.provider) setTarget(p);
     else go(p);
   }
-  function go(p) {
+  // Open the Razorpay window for an order, then ask the server to confirm the payment.
+  async function pay(order, done) {
+    try {
+      const paid = await payWithRazorpay(order);
+      await verifyRazorpayPayment(paid);
+      toast.success(done);
+      billing.refetch();
+    } catch (error) {
+      toast.error(error.message);
+    }
+  }
+  function go(p, extraServers) {
     change.mutate(
-      { id: p.id, interval, currency },
+      { id: p.id, interval, extraServers },
       {
         onSuccess: async (r) => {
           setTarget(null);
-          if (r?.url) window.location.assign(r.url);
-          if (r?.razorpay) {
-            try {
-              const paid = await payWithRazorpay(r.razorpay);
-              await verifyRazorpayPayment(paid);
-              toast.success('Payment received. Your plan is updated.');
-              billing.refetch();
-            } catch (error) {
-              toast.error(error.message);
-            }
-          }
+          if (r?.razorpay) await pay(r.razorpay, 'Payment received. Your plan is updated.');
         },
       },
     );
@@ -220,7 +216,7 @@ export default function Plan() {
               </Badge>
             )}
           </div>
-          {subscription?.periodEnd && current.priceUsdCents > 0 && (
+          {subscription?.periodEnd && current.priceInrPaise > 0 && (
             <CardDescription>
               {subscription.cancelAtPeriodEnd ? 'Ends on ' : 'Renews on '}
               {formatDateTime(subscription.periodEnd)}
@@ -232,7 +228,7 @@ export default function Plan() {
           <Usage
             label="Servers"
             used={servers.data ?? 0}
-            limit={limitOf(current)}
+            limit={current.includedServers + (current.extraServerInrPaise > 0 ? (data?.servers?.extra ?? 0) : 0)}
             loading={servers.isPending}
           />
           <Usage
@@ -253,17 +249,28 @@ export default function Plan() {
           <p className="text-sm text-muted-foreground">
             History is kept for {days(current.retentionDays)}.
           </p>
-          {owner && subscription?.provider === 'stripe' && (
-            <Button
-              variant="outline"
-              disabled={portal.isPending}
-              onClick={() => portal.mutate(undefined, { onSuccess: (r) => window.location.assign(r.url) })}
-            >
-              Manage card and invoices
-            </Button>
-          )}
         </CardContent>
       </Card>
+
+      {owner && data?.servers?.renewable && (
+        <ExtraServers
+          key={data.servers.extra}
+          plan={current}
+          servers={data.servers}
+          interval={subscription.interval}
+          gstRate={gstRate}
+          busy={change.isPending}
+          onRenew={(keep) => go(current, keep)}
+          onBuy={async (quantity) => {
+            try {
+              const r = await buyServers(quantity);
+              await pay(r.razorpay, 'Payment received. Your new server slots are ready.');
+            } catch (error) {
+              toast.error(error.message);
+            }
+          }}
+        />
+      )}
 
       {!allowed ? (
         <Alert>
@@ -277,16 +284,6 @@ export default function Plan() {
                 Compare plans
               </h2>
               <div className="flex flex-wrap gap-2">
-                {!locked && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-pressed={currency === 'USD'}
-                    onClick={() => setCurrency(currency === 'USD' ? 'INR' : 'USD')}
-                  >
-                    {currency === 'USD' ? 'Pay in rupees (INR) instead' : 'Pay in USD instead'}
-                  </Button>
-                )}
                 <Toggle
                   label="Billing period"
                   value={interval}
@@ -313,24 +310,24 @@ export default function Plan() {
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               {plans.map((p) => {
                 const isCurrent = p.id === current.id;
-                const price = priceOf(p) * (interval === 'annual' ? 10 : 1);
+                const price = p.priceInrPaise * (interval === 'annual' ? 10 : 1);
                 return (
                   <Card key={p.id} className={isCurrent ? "surface card-accent border-primary" : "surface card-accent"}>
                     <CardHeader>
                       <CardTitle className="font-serif text-base">{p.name}</CardTitle>
                       <CardDescription>
                         <span className="text-2xl font-semibold text-foreground">
-                          {price === 0 ? 'Free' : money(price, currency)}
+                          {price === 0 ? 'Free' : money(price)}
                         </span>
                         {price > 0 && (interval === 'annual' ? ' per year' : ' per month')}
-                        {price > 0 && currency === 'INR' && gstRate > 0 && (
+                        {price > 0 && gstRate > 0 && (
                           <span className="block text-xs">+ {Math.round(gstRate * 100)}% GST</span>
                         )}
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
                       <ul className="space-y-2 text-sm">
-                        {features(p, currency).map((f) => (
+                        {features(p).map((f) => (
                           <li key={f} className="flex gap-2">
                             <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                             {f}
@@ -343,10 +340,10 @@ export default function Plan() {
                         <Button
                           variant="outline"
                           className="w-full"
-                          disabled={!owner || (!paymentsReady && p.priceUsdCents > 0) || change.isPending}
+                          disabled={!owner || (!paymentsReady && p.priceInrPaise > 0) || change.isPending}
                           onClick={() => choose(p)}
                         >
-                          {p.priceUsdCents > current.priceUsdCents ? 'Upgrade' : 'Switch'} to{' '}
+                          {p.priceInrPaise > current.priceInrPaise ? 'Upgrade' : 'Switch'} to{' '}
                           {p.name}
                         </Button>
                       )}
@@ -355,7 +352,7 @@ export default function Plan() {
                 );
               })}
             </div>
-            {owner && !subscription?.cancelAtPeriodEnd && current.priceUsdCents > 0 && (
+            {owner && !subscription?.cancelAtPeriodEnd && current.priceInrPaise > 0 && (
               <Button variant="ghost" onClick={() => setCancelling(true)}>
                 Cancel my plan
               </Button>
@@ -419,7 +416,7 @@ export default function Plan() {
         title={`Switch to ${target?.name}?`}
         description={
           target &&
-          (target.priceUsdCents === 0
+          (target.priceInrPaise === 0
             ? 'You keep your paid plan until the end of the period you paid for. After that your limits go down to the Free plan.'
             : 'Your plan changes with your payment provider. It can take a few seconds to show here.')
         }

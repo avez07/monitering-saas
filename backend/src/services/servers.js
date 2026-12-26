@@ -2,6 +2,7 @@ import { assert } from '../lib/errors.js';
 import { entitlements } from './limits.js';
 import { retentionCutoff } from './metrics.js';
 import { agentSettingsSchema, configForAgent, enforcePlanSettings, newConfigId } from './agent-config.js';
+import { pausedServerIds } from './limits.js';
 
 const MIN_ONLINE_MS = 90000;
 export const RANGES = {
@@ -69,11 +70,15 @@ export async function listServers(store, orgId, { includeDockerHosts = false } =
   const byId = new Map(configs.map((c) => [c.id, c]));
   const fallback = configs.find((c) => c.isDefault);
   const now = Date.now();
+  const paused = new Set(await pausedServerIds(store, orgId));
   const rows = [];
   for (const { agent, resource } of await liveServers(store, orgId)) {
     if (!includeDockerHosts && (agent.kind || 'server') === 'docker-host') continue;
     try {
-      rows.push(serverSummary(agent, resource, (byId.get(agent.configId) || fallback)?.settings, now));
+      rows.push({
+        ...serverSummary(agent, resource, (byId.get(agent.configId) || fallback)?.settings, now),
+        paused: paused.has(resource.id),
+      });
     } catch (error) {
       // One malformed row must not take the whole page down.
       console.error('servers: skipped unreadable server', agent.id, error.message);
@@ -105,6 +110,7 @@ export async function serverDetail(store, agent, resource) {
   const details = latest?.details || {};
   return {
     ...serverSummary(agent, resource, config.settings),
+    paused: (await pausedServerIds(store, agent.orgId)).includes(resource.id),
     latest: latest && {
       time: latest.time,
       cpu: latest.cpuPercent,

@@ -5,13 +5,13 @@ import { config } from '../config.js';
 import { credentialAuth } from '../services/auth.js';
 import { loadAgentContext, stillValid } from '../services/agent-cache.js';
 import { apiKeyAuth } from '../services/api-keys.js';
-import { entitlements, planLimit, orgPlanCached, hasFeature } from '../services/limits.js';
+import { entitlements, serverLimit, orgPlanCached, hasFeature, pausedServerIds } from '../services/limits.js';
 import { registerServer } from '../services/agents.js';
 import { CONFIG_ID, configForAgent, servedSettings } from '../services/agent-config.js';
 import { recordEvent, recordDeduped, trimEvents } from '../services/agent-events.js';
 import { digest } from '../lib/crypto.js';
 import { SERVICE_KINDS, SERVICE_STATES } from '../services/services.js';
-import { enqueueIngest } from '../queues/ingest.js';
+import { enqueueIngest, touchLastSeen } from '../queues/ingest.js';
 import { ingestOverloaded } from '../queues/ingest-queues.js';
 import { assertOrgActive } from '../services/platform-suspension.js';
 import {
@@ -177,8 +177,8 @@ const REGISTER_PER_IP_HOUR = 2000;
 async function registerKeyLimit(store, orgId) {
   try {
     const { plan } = await entitlements(store, orgId);
-    const servers = planLimit(plan, 'servers');
-    return Number.isFinite(servers) ? Math.max(120, servers * 3) : 5000;
+    const servers = serverLimit(plan, await store.find('organization', { id: orgId }));
+    return Math.max(120, servers * 3);
   } catch {
     return 120; // no active subscription: registration itself will be refused
   }
@@ -322,6 +322,19 @@ export function v1Routes(store, limits) {
     await limits.use(`ingest:${agent.id}`, 1, 30, 60);
     const input = ingestBody.parse(req.body);
     assert(resource && !resource.deletedAt, 403, 'This server was removed from your account.');
+    // Above the plan's server limit: accept the report so the agent neither retries nor looks offline, but keep
+    // none of it. It resumes by itself within 30 seconds of an upgrade.
+    if ((await pausedServerIds(store, agent.orgId)).includes(resource.id)) {
+      await touchLastSeen(agent.id);
+      await recordDeduped(store, {
+        orgId: agent.orgId,
+        agentId: agent.id,
+        source: 'server',
+        code: 'server_paused',
+        message: 'This server is above your plan limit, so its data is not being saved. Upgrade to resume it.',
+      });
+      return res.status(202).json({ configVersion: setup.version, config: configInfo(setup), serverTime: new Date().toISOString() });
+    }
     // Backpressure: when the workers are far behind, ask the agent to wait. It keeps buffering (15 minutes)
     // and backs off, so nothing is lost.
     if (await ingestOverloaded())

@@ -30,6 +30,10 @@ const email = z
 export function teamRoutes(store, limits) {
   const router = Router();
 
+  // Only the owner manages administrators, including inviting them.
+  const ownerForAdmin = (req, role) =>
+    assert(role !== 'admin' || req.context.membership.role === 'owner', 403, 'Only the owner can manage administrator invitations.');
+
   router.get('/invites', canAdmin, async (req, res) => {
     const rows = (await store.list('invite', { orgId: req.context.orgId })).sort(
       (a, b) => b.createdAt - a.createdAt,
@@ -42,6 +46,7 @@ export function teamRoutes(store, limits) {
       .object({ email, role: z.enum(INVITE_ROLES) })
       .strict()
       .parse(req.body);
+    ownerForAdmin(req, input.role);
     const invite = await createInvite(store, {
       orgId: req.context.orgId,
       invitedById: req.context.user.id,
@@ -57,11 +62,13 @@ export function teamRoutes(store, limits) {
   };
   router.post('/invites/:id/resend', canAdmin, async (req, res) => {
     const invite = await ownInvite(req);
+    ownerForAdmin(req, invite.role);
     await limits.use(`invite-resend:${invite.id}`, 1, 5, 3600);
     res.json(await publicInvite(store, await resendInvite(store, invite)));
   });
   router.delete('/invites/:id', canAdmin, async (req, res) => {
     const invite = await ownInvite(req);
+    ownerForAdmin(req, invite.role);
     assert(inviteStatus(invite) === 'pending', 409, 'Only pending invitations can be cancelled.');
     await store.update('invite', invite.id, { revokedAt: new Date() });
     await audit(store, req.context, 'invite.revoked', invite.email);

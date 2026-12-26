@@ -10,7 +10,7 @@ const faq = [
   ['Is app telemetry (OpenTelemetry) included?', 'Yes. Each plan includes a monthly volume of traces and logs from your applications, with a retention period: Free 1 GB and 3 days, Starter 10 GB and 7 days, Pro 50 GB and 15 days, Business 250 GB and 30 days. Past the monthly volume, new telemetry is refused until the next month or a plan change.'],
   ['Can I change plans or cancel?', 'Yes, at any time. See our refund policy for what happens to a paid month.'],
   ['What happens if I go over my limit?', 'We stop adding new servers or checks past your plan limit and tell you why. Servers already connected keep working.'],
-  ['Which currencies and payment methods?', 'Prices are listed in Indian rupees (INR) and US dollars (USD). Payment will be through Razorpay (INR) and Stripe (USD). Payments are not switched on yet during the free beta.'],
+  ['Which currencies and payment methods?', 'Prices are in Indian rupees (INR) and payment is through Razorpay. Payments are not switched on yet during the free beta.'],
   ['Do prices include tax?', 'Taxes such as GST, where they apply, are added at checkout.'],
 ];
 const jsonLd = {
@@ -19,7 +19,7 @@ const jsonLd = {
   mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
 };
 ---
-<Base title="Pricing" description="Simple pricing in INR and USD. Free plan with 1 server and 5 website checks. Paid plans from ₹599 or $9 a month." jsonLd={jsonLd}>
+<Base title="Pricing" description="Simple pricing in rupees. Free plan with 1 server and 5 website checks. Paid plans from ₹599 a month." jsonLd={jsonLd}>
   <section class="section">
     <div class="wrap">
       <h1 class="text-center text-4xl font-bold tracking-tight">Simple, affordable pricing</h1>

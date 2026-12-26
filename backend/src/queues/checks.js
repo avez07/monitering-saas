@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { getQueue, startWorker } from './factory.js';
 import { checkMonitorNow, hostOf, Gate, RETRY_DELAY_SECONDS } from '../services/checks.js';
 import { isOrgSuspended } from '../services/platform-suspension.js';
+import { monitorLimits } from '../services/limits.js';
 
 export const CHECKS_QUEUE = 'checks';
 export const CHECK_CONCURRENCY = 50;
@@ -120,6 +121,15 @@ export async function processCheck(store, job, deps = {}) {
   }
   // A suspended organization keeps its schedule (reactivating resumes it) but nothing is checked.
   if (await isOrgSuspended(store, monitor.orgId)) return { skipped: true, suspended: true };
+  // Above the plan's limits (e.g. a paid plan ended): extra checks stop, the rest run no more often than allowed.
+  const { paused, minSeconds } = await monitorLimits(store, monitor.orgId);
+  if (paused.includes(monitorId)) return { skipped: true, paused: true };
+  const early =
+    monitor.intervalSeconds < minSeconds &&
+    String(job.id ?? '').startsWith('repeat:') && // only scheduled runs; retries and manual checks go through
+    monitor.lastCheckedAt &&
+    Date.now() - new Date(monitor.lastCheckedAt).getTime() < minSeconds * 1000 - 5000;
+  if (early) return { skipped: true };
   const { result, status } = await withHost(hostOf(monitor.target), () =>
     checkMonitorNow(store, monitor, deps),
   );

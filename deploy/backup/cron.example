@@ -1,5 +1,7 @@
 # /etc/cron.d/yuktiops-backup  (install: sudo cp deploy/backup/cron.example /etc/cron.d/yuktiops-backup)
 # Runs as the deploy user (member of the docker group). Times are server time (UTC).
+# First create the log file, or no job will run:  sudo install -o deploy -m 640 /dev/null /var/log/yuktiops-backup.log
+# Disk backups (no R2): delete the Redis snapshot line at the bottom.
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 MAILTO=ops@yuktiops.com

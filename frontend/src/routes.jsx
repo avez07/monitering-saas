@@ -50,8 +50,9 @@ function RequireAuth() {
 
 /** Yukti staff only (platform admin): everyone else goes back to the dashboard. */
 function RequirePlatformAdmin() {
-  const { isPlatformAdmin } = useSession();
+  const { isPlatformAdmin, user } = useSession();
   if (!isPlatformAdmin) return <Navigate to="/" replace />;
+  if (user?.twoStepRequired) return <Navigate to="/settings/account" replace />;
   return <Outlet />;
 }
 

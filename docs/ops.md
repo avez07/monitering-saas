@@ -444,3 +444,7 @@ batches (no loss), drain 0 s after stop. This only proves the pipeline and the n
 - [ ] Rollback rehearsed once (`deploy/rollback.sh`, then deploy again).
 - [ ] Load test re-run against staging if the fleet size target changed; backend findings in section 9 triaged.
 - [ ] Runbook read by everyone who is on call.
+
+## Staff sign-in (/admin)
+`/admin` needs two-step sign-in in production. On the server, run `npm run admin:create -- <email>` and then
+`npm run admin:2fa -- <email>` inside the api container, and add the printed key to an authenticator app.

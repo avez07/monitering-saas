@@ -41,7 +41,7 @@ export function createRedisConnection({ url = redisUrl(), blocking = false, pref
     // AggregateError (ECONNREFUSED on ::1 and 127.0.0.1) has an empty message, so fall back to the code.
     const reason = error.message || error.code || error.errors?.[0]?.message || String(error);
     const repeats = suppressed ? ` (+${suppressed} similar errors in the last minute)` : '';
-    console.error(`redis(${name || 'client'}): ${reason} - is Redis running at ${url}?${repeats}`);
+    console.error(`redis(${name || 'client'}): ${reason} - is Redis running at ${url.replace(/\/\/[^@/]*@/, '//***@')}?${repeats}`);
     lastLogged = now;
     suppressed = 0;
   });

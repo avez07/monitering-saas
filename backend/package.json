@@ -15,6 +15,8 @@
     "worker:dev": "node --watch src/worker.js",
     "ch:migrate": "node clickhouse/run.mjs",
     "admin:create": "node scripts/admin.mjs create",
+    "admin:2fa": "node scripts/admin.mjs 2fa",
+    "admin:2fa-reset": "node scripts/admin.mjs 2fa-reset",
     "admin:revoke": "node scripts/admin.mjs revoke"
   },
   "dependencies": {
@@ -30,7 +32,7 @@
     "protobufjs": "8.8.1",
     "rate-limiter-flexible": "^11.5.0",
     "snappyjs": "0.7.0",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "prisma": "6.19.3",

@@ -37,8 +37,19 @@ export function telegramWebhookRoutes(store) {
   return router;
 }
 
-export function contactRoutes(store) {
+export function contactRoutes(store, limits) {
   const router = Router();
+
+  // With real email on, only a verified account may send to other people's addresses (anti-spam).
+  const assertMaySendTo = async (req, address) => {
+    if (config.EMAIL_PROVIDER !== 'smtp') return;
+    const user = await store.find('user', { id: req.context.user.id });
+    assert(
+      user?.emailVerifiedAt || address === user?.email,
+      403,
+      'Verify your email address first, then you can add other email contacts.',
+    );
+  };
   const org = (req) => req.context.orgId;
   const find = async (req) => {
     const row = await store.find('notificationChannel', { id: req.params.id, orgId: org(req) });
@@ -108,6 +119,7 @@ export function contactRoutes(store) {
     const extra = {};
     if (input.type === 'email') {
       assert(input.address, 400, 'Enter an email address.');
+      await assertMaySendTo(req, input.address.toLowerCase());
       row = await store.create('notificationChannel', { ...base, address: input.address.toLowerCase() });
     } else if (input.type === 'telegram') {
       assert(telegramConfigured(), 503, 'Telegram is not set up on this server yet.');
@@ -145,6 +157,7 @@ export function contactRoutes(store) {
     }
     if (input.address) {
       assert(row.type === 'email', 400, 'Only email contacts have an address.');
+      await assertMaySendTo(req, input.address.toLowerCase());
       data.address = input.address.toLowerCase();
     }
     if (input.url) {
@@ -170,6 +183,9 @@ export function contactRoutes(store) {
 
   router.post('/contacts/:id/test', canAdmin, async (req, res) => {
     const row = await find(req);
+    await assertAllowed(req, row.type);
+    if (row.type === 'email') await assertMaySendTo(req, row.address);
+    await limits.use(`contact-test:${org(req)}`, 1, 20, 3600);
     res.json(await testContact(store, row));
   });
 

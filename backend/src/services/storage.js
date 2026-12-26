@@ -40,7 +40,7 @@ export async function storageReport(store, orgId, now = Date.now()) {
   const { plan } = await entitlements(store, orgId);
   const org = await store.find('organization', { id: orgId });
   const usage = await readUsage(orgId, now);
-  const paid = plan.priceUsdCents > 0;
+  const paid = plan.priceInrPaise > 0;
   const packs = paid ? (org?.storagePacks ?? 0) : 0;
   const includedBytes = storageLimitBytes(plan, 0);
   const limitBytes = quotaBytes(plan.id, storageLimitBytes(plan, packs));
@@ -66,7 +66,7 @@ export async function setStoragePacks(store, orgId, packs) {
   // Removing packs never depends on the subscription: it also works when the subscription has expired.
   if (packs > before) {
     const { plan } = await entitlements(store, orgId);
-    assert(plan.priceUsdCents > 0, 400, 'Upgrade to a paid plan to add storage.');
+    assert(plan.priceInrPaise > 0, 400, 'Upgrade to a paid plan to add storage.');
   }
   await store.update('organization', orgId, { storagePacks: packs });
   await forgetOrgFeatures(orgId);
@@ -79,10 +79,11 @@ export async function dropLapsedStorage(store, subscription) {
     await store.update('organization', subscription.orgId, { storagePacks: 0 });
 }
 
-/** Add-ons end when an organization moves to the Free plan. */
+/** Add-ons (storage packs, extra servers) end when an organization moves to the Free plan. */
 export async function resetStorageIfFree(store, orgId) {
   const subscription = await store.find('subscription', { orgId });
   if (subscription?.planId !== 'free') return;
   const org = await store.find('organization', { id: orgId });
-  if (org?.storagePacks) await store.update('organization', orgId, { storagePacks: 0 });
+  if (org?.storagePacks || org?.extraServers)
+    await store.update('organization', orgId, { storagePacks: 0, extraServers: 0 });
 }

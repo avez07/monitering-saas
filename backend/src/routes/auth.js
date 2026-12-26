@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../config.js';
-import { assert } from '../lib/errors.js';
+import { assert, HttpError } from '../lib/errors.js';
 import { hashPassword, verifyPassword, burnPasswordCheck } from '../lib/crypto.js';
 import { defaultSettings, newConfigId } from '../services/agent-config.js';
 import { cleanAttribution } from '../services/attribution.js';
@@ -17,6 +17,7 @@ import {
   publicUser,
   DISABLED_MESSAGE,
 } from '../services/auth.js';
+import { checkSecondStep } from '../services/two-step.js';
 
 const email = z
   .string()
@@ -34,24 +35,38 @@ export function authRoutes(store, limits) {
   });
   router.post('/login', async (req, res) => {
     await limits.use(`login:ip:${req.ip}`, 1, 30, 300);
-    const input = z.object({ email, password: z.string().min(1).max(256) }).parse(req.body);
-    // Lock a single account after repeated failures, whatever IP the attempts come from.
-    await limits.assertUnder(
-      `login:fail:${input.email}`,
-      10,
-      900,
-      'Too many failed sign-in attempts for this account. Try again in 15 minutes.',
-    );
+    const input = z
+      .object({ email, password: z.string().min(1).max(256), code: z.string().trim().max(20).optional() })
+      .parse(req.body);
+    // Lock out the address that keeps failing, so a stranger's wrong guesses cannot shut the real owner out.
+    // The account-wide ceiling still stops guessing spread over many addresses.
+    const failKey = `login:fail:${input.email}`;
+    const failKeyIp = `${failKey}:${req.ip}`;
+    const tooMany = 'Too many failed sign-in attempts for this account. Try again later.';
+    await limits.assertUnder(failKeyIp, 10, 900, tooMany);
+    await limits.assertUnder(failKey, 100, 3600, tooMany);
+    const failed = async () => {
+      await limits.record(failKeyIp, 900);
+      await limits.record(failKey, 3600);
+    };
     const user = await store.find('user', { email: input.email });
     const valid = user
       ? verifyPassword(input.password, user.passwordHash)
       : burnPasswordCheck(input.password);
     if (!valid) {
-      await limits.record(`login:fail:${input.email}`, 900);
+      await failed();
       assert(false, 401, 'Email or password is incorrect.');
     }
     // Only after the password checks out, so the response never reveals whether an account is disabled.
     assert(!user.disabledAt, 403, DISABLED_MESSAGE);
+    if (user.totpSecret) {
+      const needsCode = (message) => Object.assign(new HttpError(401, message), { reason: 'code_required' });
+      if (!input.code) throw needsCode('Enter the 6-digit code from your authenticator app.');
+      if (!(await checkSecondStep(store, user, input.code))) {
+        await failed();
+        throw needsCode('That code is not right. Wait for the next one and try again.');
+      }
+    }
     await startSession(store, req, res, user);
     res.json({ user: publicUser(user) });
   });

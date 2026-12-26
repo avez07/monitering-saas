@@ -5,7 +5,7 @@ import { config } from '../config.js';
 import { assert } from '../lib/errors.js';
 import { digest } from '../lib/crypto.js';
 import { safeRequest, isPublicAddress } from './uptime.js';
-import { entitlements } from './limits.js';
+import { entitlements, orgPlanCached } from './limits.js';
 
 export const CONTACT_TYPES = ['email', 'telegram', 'slack', 'discord', 'webhook'];
 export const FREE_CONTACT_TYPES = ['email', 'telegram'];
@@ -254,6 +254,15 @@ export const MAX_DELIVERY_ATTEMPTS = 5;
  * 'pending' (will retry) or 'failed' (dead-lettered after 5 attempts; visible as the outbox status).
  */
 export async function attemptDelivery(store, delivery, channel = delivery.channel, now = Date.now()) {
+  // Slack, Discord and webhooks are paid features: they stop when the paid plan does.
+  if (!FREE_CONTACT_TYPES.includes(channel.type)) {
+    const { planId } = await orgPlanCached(store, delivery.orgId);
+    if (!planId || planId === 'free') {
+      const error = 'Your plan does not include this contact type. Upgrade to resume it.';
+      await store.update('notificationDelivery', delivery.id, { status: 'failed', error });
+      return { ok: false, status: 'failed', error };
+    }
+  }
   try {
     const outcome = await sendToContact(channel, {
       subject: delivery.subject,

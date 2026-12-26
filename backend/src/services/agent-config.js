@@ -76,17 +76,17 @@ export const agentSettingsSchema = z
             exclude: z.array(containerName).max(200).default([]),
           })
           .strict()
-          .default({}),
+          .prefault({}),
       })
       .strict()
-      .default({}),
+      .prefault({}),
     prometheus: z
       .object({
         path: z.string().max(100).regex(/^\/[A-Za-z0-9/_.-]*$/).default(PROM_WRITE_PATH),
         scrapeIntervalSeconds: z.number().int().min(15).max(60).default(15),
       })
       .strict()
-      .default({}),
+      .prefault({}),
   })
   .strict()
   .refine((s) => s.sampleIntervalSeconds <= s.sendIntervalSeconds, {

@@ -20,7 +20,9 @@ message MetricMetadata { int32 type = 1; string metric_family_name = 2; string h
 const WriteRequest = protobuf.parse(PROTO).root.lookupType('prometheus.WriteRequest');
 
 /** Largest decompressed body (snappy says its length up front, so this is checked before inflating). */
-export const MAX_UNCOMPRESSED_BYTES = 32 * 1024 * 1024;
+export const MAX_UNCOMPRESSED_BYTES = 16 * 1024 * 1024;
+/** Most series, labels and samples in one body: each becomes an object, so bytes alone do not bound memory. */
+export const MAX_ENTRIES = 500_000;
 export const MAX_LABELS = 40;
 const LABEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 const MAX_LABEL_VALUE = 2048;
@@ -29,7 +31,32 @@ const MAX_LABEL_VALUE = 2048;
 export function decodeWriteRequest(compressed) {
   if (!compressed?.length) throw new Error('The body is empty.');
   const raw = snappy.uncompress(compressed, MAX_UNCOMPRESSED_BYTES);
-  return WriteRequest.decode(Buffer.from(raw));
+  const bytes = Buffer.from(raw);
+  assertEntryCount(bytes);
+  return WriteRequest.decode(bytes);
+}
+
+/** Walk the wire format and count what decoding would allocate, without allocating it. */
+function assertEntryCount(bytes) {
+  const reader = protobuf.Reader.create(bytes);
+  let count = 0;
+  const add = () => {
+    if (++count > MAX_ENTRIES) throw new Error('Too many series or samples in one request.');
+  };
+  while (reader.pos < reader.len) {
+    const tag = reader.uint32();
+    add();
+    if (tag >>> 3 !== 1 || (tag & 7) !== 2) {
+      reader.skipType(tag & 7);
+      continue;
+    }
+    const length = reader.uint32();
+    const end = reader.pos + length;
+    while (reader.pos < end) {
+      add();
+      reader.skipType(reader.uint32() & 7);
+    }
+  }
 }
 /** WriteRequest (message or plain object) -> snappy-compressed protobuf Buffer. */
 export function encodeWriteRequest(request) {

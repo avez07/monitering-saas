@@ -24,6 +24,8 @@
     "db:migrate": "npm run db:migrate -w backend",
     "db:seed": "npm run db:seed -w backend",
     "admin:create": "node backend/scripts/admin.mjs create",
+    "admin:2fa": "node backend/scripts/admin.mjs 2fa",
+    "admin:2fa-reset": "node backend/scripts/admin.mjs 2fa-reset",
     "admin:revoke": "node backend/scripts/admin.mjs revoke",
     "agent": "node backend/scripts/agent.mjs",
     "agent:build": "node agent/scripts/dist.mjs --host",
@@ -49,6 +51,7 @@
     "node": ">=22.12"
   },
   "overrides": {
-    "deepmerge-ts": "$deepmerge-ts"
+    "deepmerge-ts": "$deepmerge-ts",
+    "effect": "^3.22.1"
   }
 }

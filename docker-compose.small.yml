@@ -9,6 +9,7 @@ services:
   api:
     environment: &small-node
       NODE_OPTIONS: --max-old-space-size=256
+      OTEL_MAX_WAITING: '20'
     deploy:
       resources: { limits: { cpus: '1.0', memory: 384M } }
 
@@ -27,8 +28,23 @@ services:
       resources: { limits: { cpus: '0.25', memory: 64M } }
 
   redis:
+    # "command" replaces the whole list, so the base settings are repeated with a smaller maxmemory.
+    command:
+      - redis-server
+      - --appendonly
+      - 'yes'
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 160mb
+      - --maxmemory-policy
+      - noeviction
+      - --save
+      - '900 1 300 100'
+      - --requirepass
+      - ${REDIS_PASSWORD:?set REDIS_PASSWORD}
     deploy:
-      resources: { limits: { cpus: '0.5', memory: 192M } }
+      resources: { limits: { cpus: '0.5', memory: 256M } }
 
   clickhouse:
     volumes:

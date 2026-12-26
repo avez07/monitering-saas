@@ -7,7 +7,10 @@ export const SESSION_COOKIE = 'yuktiops_session';
 const SESSION_MS = 86400000; // a login lasts 1 day, however active the user is
 const TOUCH_EVERY_MS = 60000;
 
-export const publicUser = ({ id, name, email, emailVerifiedAt, isPlatformAdmin }) => ({
+export const publicUser = ({ id, name, email, emailVerifiedAt, isPlatformAdmin, totpSecret }) => ({
+  twoStep: Boolean(totpSecret),
+  // Staff must turn it on before /admin works (production).
+  twoStepRequired: Boolean(isPlatformAdmin && !totpSecret && config.NODE_ENV === 'production'),
   id,
   name,
   email,
@@ -176,6 +179,11 @@ export function platformAuth(store) {
     try {
       const user = await resolveSession(store, req);
       assert(user.isPlatformAdmin, 403, 'This area is for Yukti staff only.');
+      assert(
+        config.NODE_ENV !== 'production' || user.totpSecret,
+        403,
+        'Turn on two-step sign-in first, under Settings > Account.',
+      );
       req.context = { user: publicUser(user), admin: user };
       next();
     } catch (error) {

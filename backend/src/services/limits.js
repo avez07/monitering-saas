@@ -74,8 +74,12 @@ const limitKeys = {
  * (billed per extra server once billing ships), so only the free plan hard-caps servers.
  */
 export function planLimit(plan, key) {
-  if (key === 'servers' && plan.extraServerUsdCents > 0) return Infinity;
+  if (key === 'servers' && plan.extraServerInrPaise > 0) return Infinity;
   return plan[limitKeys[key]];
+}
+/** How many servers may report: what the plan includes plus the slots bought on top (paid plans only). */
+export function serverLimit(plan, org) {
+  return plan.includedServers + (plan.extraServerInrPaise > 0 ? (org?.extraServers ?? 0) : 0);
 }
 /** True when the plan switches on a premium feature (`advancedDashboard`, `promMetrics`). */
 export function hasFeature(plan, name) {
@@ -122,7 +126,56 @@ export async function orgPlanCached(store, orgId, seconds = 30) {
   await redis.set(featureKey(orgId), JSON.stringify(value), 'EX', seconds);
   return value;
 }
-export const forgetOrgFeatures = (orgId) => getRedis().del(featureKey(orgId));
+export const forgetOrgFeatures = (orgId) => getRedis().del(featureKey(orgId), pausedKey(orgId), monitorKey(orgId));
+
+const pausedKey = (orgId) => `paused:${orgId}`;
+const monitorKey = (orgId) => `pausedmon:${orgId}`;
+/** The current plan, or Free when there is no valid subscription. */
+async function effectivePlan(store, orgId) {
+  try {
+    return (await entitlements(store, orgId)).plan;
+  } catch (error) {
+    if (error.status !== 402 && error.status !== 403) throw error;
+    return store.find('subscriptionPlan', { id: 'free' });
+  }
+}
+/** Ids of the rows beyond `limit`, oldest kept. */
+const overLimit = (rows, limit) =>
+  Number.isFinite(limit)
+    ? rows
+        .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt) || String(a.id).localeCompare(String(b.id)))
+        .slice(limit)
+        .map((r) => r.id)
+    : [];
+/**
+ * Ids of the server resources above the plan's limit, e.g. after a paid plan ended: the oldest servers keep
+ * reporting, the rest are paused (nothing is deleted). Cached for a short time; plan changes drop the entry
+ * through `forgetOrgFeatures`.
+ */
+export async function pausedServerIds(store, orgId, seconds = 30) {
+  const redis = getRedis();
+  const hit = await redis.get(pausedKey(orgId));
+  if (hit) return JSON.parse(hit);
+  const plan = await effectivePlan(store, orgId);
+  const rows = (await store.list('monitoredResource', { orgId, type: 'server' })).filter((r) => !r.deletedAt);
+  const ids = overLimit(rows, plan ? serverLimit(plan, await store.find('organization', { id: orgId })) : Infinity);
+  await redis.set(pausedKey(orgId), JSON.stringify(ids), 'EX', seconds);
+  return ids;
+}
+/** The same for website checks, plus the shortest interval the plan allows (`minSeconds`). */
+export async function monitorLimits(store, orgId, seconds = 30) {
+  const redis = getRedis();
+  const hit = await redis.get(monitorKey(orgId));
+  if (hit) return JSON.parse(hit);
+  const plan = await effectivePlan(store, orgId);
+  const rows = await store.list('uptimeMonitor', { orgId });
+  const value = {
+    paused: plan ? overLimit(rows, plan.monitors) : [],
+    minSeconds: plan?.minCheckIntervalSeconds ?? 0,
+  };
+  await redis.set(monitorKey(orgId), JSON.stringify(value), 'EX', seconds);
+  return value;
+}
 /** Rejects with 402 unless the organization's plan includes the feature. */
 export async function requireFeature(store, orgId, name, message) {
   const { plan } = await entitlements(store, orgId);
@@ -152,12 +205,15 @@ export async function entitlements(store, orgId) {
 }
 export async function enforceCount(store, orgId, key, count) {
   const { plan } = await entitlements(store, orgId);
-  const limit = planLimit(plan, key);
+  const limit =
+    key === 'servers' ? serverLimit(plan, await store.find('organization', { id: orgId })) : planLimit(plan, key);
   const noun = limit === 1 ? key.replace(/s$/, '') : key; // "1 member", "2 members"
   assert(
     count < limit,
     402,
-    `Your ${plan.name} plan allows ${limit} ${noun}. Upgrade to add more.`,
+    key === 'servers' && plan.extraServerInrPaise > 0
+      ? `Your ${plan.name} plan has ${limit} server slots. Add more in Settings > Plan & billing.`
+      : `Your ${plan.name} plan allows ${limit} ${noun}. Upgrade to add more.`,
   );
 }
 export const createLimits = (options) => new Limits(options);

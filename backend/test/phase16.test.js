@@ -7,7 +7,6 @@ import { fakeServer } from './b2-helpers.js';
 import { config } from '../src/config.js';
 import { setProviders } from '../src/services/billing-providers/index.js';
 import { createRazorpay } from '../src/services/billing-providers/razorpay.js';
-import { createStripe } from '../src/services/billing-providers/stripe.js';
 
 let store, app, site;
 beforeEach(async () => {
@@ -215,7 +214,7 @@ test('POST /api/services validates, checks roles and scopes to the organization'
   assert.equal((await owner.client.delete('/api/services/not-an-id')).status, 404);
 });
 
-test('billing defaults to INR with GST (when enabled), USD only when chosen', async (t) => {
+test('billing is in INR only, with GST when enabled', async (t) => {
   t.after(() => { config.GST_ENABLED = false; setProviders(null); });
   config.GST_ENABLED = true;
   const owner = await register(app, 'Inr');
@@ -223,7 +222,7 @@ test('billing defaults to INR with GST (when enabled), USD only when chosen', as
   assert.equal(info.defaultCurrency, 'INR');
   assert.equal(info.gst.rate, 0.18);
   // Checkout with no currency routes to Razorpay (not configured in tests).
-  setProviders({ razorpay: createRazorpay({ config: {} }), stripe: createStripe({ config: {} }) }); // never call real providers
+  setProviders({ razorpay: createRazorpay({ config: {} }) }); // never call real providers
   const noCurrency = await owner.client.post('/api/billing/checkout').send({ planId: 'starter' });
   assert.equal(noCurrency.status, 503);
   config.BILLING_DEV_MODE = true;
@@ -236,8 +235,7 @@ test('billing defaults to INR with GST (when enabled), USD only when chosen', as
     assert.equal(inv.amount, inv.subtotal + inv.tax);
     assert.equal(inv.tax, Math.round(inv.subtotal * 0.18));
     assert.ok(inv.taxBreakdown.igst || inv.taxBreakdown.cgst);
-    const usd = await owner.client.post('/api/billing/change').send({ planId: 'pro', interval: 'monthly', currency: 'USD' });
-    assert.equal(usd.body.invoice.currency, 'USD');
-    assert.equal(usd.body.invoice.tax, 0);
+    const usd = await owner.client.post('/api/billing/checkout').send({ planId: 'pro', currency: 'USD' });
+    assert.equal(usd.status, 400);
   }
 });

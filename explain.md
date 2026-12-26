@@ -137,6 +137,7 @@ Without credentials, the agent still checks that the database **answers** (liven
      - Linux: the file `/etc/yuktiops/credentials.d/<name>.env` with the lines `USER=yuktiops` and `PASSWORD=PASS`, owned by the `yuktiops` user and **mode 0600**. Any looser mode and the agent refuses it ("credentials file must be 0600").
      - Windows: the same lines in `%PROGRAMDATA%\yuktiops\credentials.d\<name>.env`.
      - Docker agent (or any host): environment variables on the agent, `YUKTIOPS_CRED_<NAME>_USER` and `YUKTIOPS_CRED_<NAME>_PASSWORD`, where `<NAME>` is the name in capitals with `-` replaced by `_`. For `redis-main`: `YUKTIOPS_CRED_REDIS_MAIN_USER` and `YUKTIOPS_CRED_REDIS_MAIN_PASSWORD`.
+     - If the database is on another machine than the agent, add `HOST=<its address>` (or `YUKTIOPS_CRED_<NAME>_HOST`). Without it the agent does not send the password.
      - Also supported: `DATABASE`, `SSLMODE`, or one full `URL` (connection string) instead of USER and PASSWORD.
   3. Within about a minute the service detail shows **authenticated**, or the reason it could not sign in: **auth failed: wrong user or password**, **credentials not found**.
 - **Redis older than 6** has no users: leave USER out and set PASSWORD to the `requirepass` value.

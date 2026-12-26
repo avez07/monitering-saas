@@ -94,8 +94,8 @@ the `cfg.` id of the edited entry and **changes when the name changes**. Errors:
 
 - `GET /api/billing` now returns `defaultCurrency: "INR"` (plus the existing fields).
 - `POST /api/billing/checkout`: `currency` defaults to `INR` (Razorpay, 18% GST added at invoicing: CGST+SGST or IGST
-  lines in `taxBreakdown`). `USD` uses Stripe only when sent explicitly. After a provider subscription exists, the
+  lines in `taxBreakdown`). Only rupees are accepted. After a provider subscription exists, the
   currency is locked (409 when switching provider), unchanged.
 - Dev `POST /api/billing/change` (BILLING_DEV_MODE) accepts optional `currency` (default `INR`). The simulated invoice is
-  INR with `subtotal`, `tax` (18%), `taxRate: 0.18`, `taxBreakdown` and `amount = total`; `USD` keeps the old
-  untaxed USD invoice.
+  INR with `subtotal`, `tax` (18%), `taxRate: 0.18`, `taxBreakdown` and `amount = total`; there is no other currency.
+

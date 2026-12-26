@@ -76,6 +76,7 @@ export async function api(
         window.dispatchEvent(new Event('yuktiops:logout'));
       const failure = new Error(error?.error || statusMessage(response.status));
       failure.status = response.status;
+      failure.reason = error?.reason;
       // Structured details from the API (see docs/api/errors.md): shown by ErrorState.
       if (error && typeof error === 'object')
         failure.details = {
