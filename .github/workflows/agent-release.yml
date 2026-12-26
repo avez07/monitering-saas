@@ -90,6 +90,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write # GitHub release mirror
+    outputs:
+      r2: ${{ steps.r2.outputs.uploaded }}
     env:
       VERSION: ${{ needs.test.outputs.version }}
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -101,10 +103,15 @@ jobs:
         with:
           name: agent-release
           path: release
+      # Without the R2 secrets the files are only published as a GitHub release; the smoke test,
+      # the image and latest.json are then skipped.
       - name: Upload the versioned files to Cloudflare R2 (immutable)
+        id: r2
         run: |
+          if [[ -z "$AWS_ACCESS_KEY_ID" ]]; then echo "::warning::R2 secrets are not set; publishing the GitHub release only"; exit 0; fi
           aws s3 cp release "s3://${{ secrets.R2_BUCKET }}/${R2_PREFIX}/v${VERSION}/" --recursive \
             --endpoint-url "$R2_ENDPOINT" --cache-control 'public, max-age=31536000, immutable'
+          echo "uploaded=true" >>"$GITHUB_OUTPUT"
       - name: Mirror to a GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,6 +124,7 @@ jobs:
     # A fresh Ubuntu runner has systemd. This installs the exact version that was just uploaded (not
     # "latest"), registers it with a smoke-test organization and waits for real data.
     needs: [test, upload]
+    if: needs.upload.outputs.r2 == 'true'
     runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.test.outputs.version }}
